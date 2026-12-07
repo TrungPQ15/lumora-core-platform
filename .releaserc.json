@@ -1,0 +1,29 @@
+{
+  "branches": ["main"],
+  "tagFormat": "v${version}",
+  "plugins": [
+    "@semantic-release/commit-analyzer",
+    "@semantic-release/release-notes-generator",
+    [
+      "@semantic-release/changelog",
+      {
+        "changelogFile": "CHANGELOG.md"
+      }
+    ],
+    [
+      "@semantic-release/exec",
+      {
+        "prepareCmd": "node scripts/set-version.mjs ${nextRelease.version} && for project in src/Lumora.Core.Domain/Lumora.Core.Domain.csproj src/Lumora.Core.Application/Lumora.Core.Application.csproj src/Lumora.Core.Infrastructure/Lumora.Core.Infrastructure.csproj src/Lumora.Core.Api/Lumora.Core.Api.csproj src/Lumora.Core.Functions/Lumora.Core.Functions.csproj; do dotnet pack \"$project\" --configuration Release --no-restore --property:Version=${nextRelease.version} --property:PackageVersion=${nextRelease.version} --property:RepositoryUrl=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY --output artifacts/packages || exit $?; done",
+        "publishCmd": "for package in artifacts/packages/*.nupkg; do dotnet nuget push \"$package\" --api-key \"$GITHUB_TOKEN\" --source \"https://nuget.pkg.github.com/$GITHUB_REPOSITORY_OWNER/index.json\" --skip-duplicate || exit $?; done"
+      }
+    ],
+    "@semantic-release/github",
+    [
+      "@semantic-release/git",
+      {
+        "assets": ["Directory.Build.props", "CHANGELOG.md"],
+        "message": "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
+      }
+    ]
+  ]
+}
