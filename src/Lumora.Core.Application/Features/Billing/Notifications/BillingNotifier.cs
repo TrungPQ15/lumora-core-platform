@@ -67,17 +67,17 @@ public static class BillingEmailValues
 
     public static Dictionary<string, string> Build(BillingEmailEvent billingEvent, SubscriptionEntity subscription,
         UserEntity user, TenantEntity? tenant, string? webBaseUrl) => new()
-    {
-        ["recipient_name"] = string.IsNullOrWhiteSpace(user.FirstName) ? user.Email : user.FirstName!.Trim(),
-        ["workspace_name"] = tenant?.DisplayName ?? tenant?.Name ?? "Lumora",
-        ["tier"] = billingEvent.Tier.ToString(),
-        ["previous_tier"] = (billingEvent.PreviousTier ?? SubscriptionTier.Free).ToString(),
-        ["expires_at"] = Format(subscription.ExpiresAt),
-        ["effective_at"] = Format(billingEvent.EffectiveAt ?? subscription.ExpiresAt),
-        ["billing_url"] = Uri.TryCreate(webBaseUrl, UriKind.Absolute, out var origin)
+        {
+            ["recipient_name"] = string.IsNullOrWhiteSpace(user.FirstName) ? user.Email : user.FirstName!.Trim(),
+            ["workspace_name"] = tenant?.DisplayName ?? tenant?.Name ?? "Lumora",
+            ["tier"] = billingEvent.Tier.ToString(),
+            ["previous_tier"] = (billingEvent.PreviousTier ?? SubscriptionTier.Free).ToString(),
+            ["expires_at"] = Format(subscription.ExpiresAt),
+            ["effective_at"] = Format(billingEvent.EffectiveAt ?? subscription.ExpiresAt),
+            ["billing_url"] = Uri.TryCreate(webBaseUrl, UriKind.Absolute, out var origin)
             ? new Uri(origin, BillingPath).AbsoluteUri
             : BillingPath
-    };
+        };
 
     public static string Format(DateTime value) =>
         DateTime.SpecifyKind(value, DateTimeKind.Utc).ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
