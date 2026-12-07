@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="..\Lumora.Core.Domain\Lumora.Core.Domain.csproj" />
+    <PackageReference Include="Lumora.AI.Platform.Abstractions" Version="$(LumoraPlatformVersion)" />
+    <PackageReference Include="Lumora.AI.Platform.Ingestion" Version="$(LumoraPlatformVersion)" />
+    <PackageReference Include="Lumora.Identity.Platform.Abstractions" Version="$(LumoraPlatformVersion)" />
+    <PackageReference Include="Lumora.Identity.Platform.Core" Version="$(LumoraPlatformVersion)" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="FluentValidation" Version="11.11.0" />
+    <PackageReference Include="FluentValidation.DependencyInjectionExtensions" Version="11.11.0" />
+    <PackageReference Include="Microsoft.Extensions.Identity.Core" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Not culture resources: "privacy.en.md" would otherwise go to a satellite assembly. -->
+    <EmbeddedResource Include="Features/Legal/Content/*.md" WithCulture="false" LogicalName="Legal.%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

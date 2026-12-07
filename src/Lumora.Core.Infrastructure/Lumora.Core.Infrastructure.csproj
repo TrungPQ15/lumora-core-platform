@@ -1,0 +1,25 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore" Version="11.0.0" />
+    <PackageReference Include="Microsoft.IdentityModel.Tokens" Version="8.23.0" />
+    <PackageReference Include="Azure.Messaging.ServiceBus" Version="7.20.1" />
+    <PackageReference Include="Azure.Storage.Blobs" Version="12.26.0" />
+    <PackageReference Include="DnsClient" Version="1.8.0" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
+    <PackageReference Include="Stripe.net" Version="53.1.0" />
+    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Features\Ontology\SystemPacks\*.ttl" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Lumora.Core.Domain\Lumora.Core.Domain.csproj" />
+    <ProjectReference Include="..\Lumora.Core.Application\Lumora.Core.Application.csproj" />
+    <PackageReference Include="Lumora.AI.Platform.Abstractions" Version="$(LumoraPlatformVersion)" />
+    <PackageReference Include="Lumora.AI.Platform.Foundry" Version="$(LumoraPlatformVersion)" />
+    <PackageReference Include="Lumora.Identity.Platform.AspNetCore" Version="$(LumoraPlatformVersion)" />
+  </ItemGroup>
+
+</Project>

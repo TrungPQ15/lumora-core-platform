@@ -1,0 +1,117 @@
+# A made-up bike rental business, used to test uploading an ontology file (Phase 12/13). Not real data.
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix bk: <https://example.test/bikes/> .
+
+<https://example.test/bikes/ontology> a owl:Ontology ;
+  rdfs:label "Bike Rental"@en ;
+  owl:versionInfo "1.0.0" .
+
+# Classes
+bk:Area a owl:Class ; rdfs:label "Area"@en ; skos:prefLabel "Khu vực"@vi ;
+  rdfs:comment "A part of the city that groups stations; areas can sit inside a larger area."@en .
+bk:Station a owl:Class ; rdfs:label "Station"@en ; skos:prefLabel "Trạm xe"@vi ;
+  rdfs:comment "A place where bikes are picked up and returned."@en .
+bk:BikeModel a owl:Class ; rdfs:label "Bike model"@en ; skos:prefLabel "Mẫu xe"@vi .
+bk:Bike a owl:Class ; rdfs:label "Bike"@en ; skos:prefLabel "Xe đạp"@vi .
+bk:Rider a owl:Class ; rdfs:label "Rider"@en ; skos:prefLabel "Khách thuê"@vi .
+bk:Trip a owl:Class ; rdfs:label "Trip"@en ; skos:prefLabel "Chuyến đi"@vi ;
+  rdfs:comment "One rental, from pick-up to return."@en .
+
+# Code lists
+<https://example.test/bikes/codeList/BikeStatus> a skos:ConceptScheme ;
+  skos:prefLabel "Bike status"@en , "Trạng thái xe"@vi .
+<https://example.test/bikes/codeList/BikeStatus/A> a skos:Concept ;
+  skos:inScheme <https://example.test/bikes/codeList/BikeStatus> ; skos:notation "AVAILABLE" ; skos:prefLabel "Available"@en , "Sẵn sàng"@vi .
+<https://example.test/bikes/codeList/BikeStatus/R> a skos:Concept ;
+  skos:inScheme <https://example.test/bikes/codeList/BikeStatus> ; skos:notation "RENTED" ; skos:prefLabel "Rented"@en , "Đang thuê"@vi .
+<https://example.test/bikes/codeList/BikeStatus/M> a skos:Concept ;
+  skos:inScheme <https://example.test/bikes/codeList/BikeStatus> ; skos:notation "MAINTENANCE" ; skos:prefLabel "In maintenance"@en , "Đang bảo trì"@vi .
+
+<https://example.test/bikes/codeList/RiderPlan> a skos:ConceptScheme ;
+  skos:prefLabel "Rider plan"@en , "Gói thuê"@vi .
+<https://example.test/bikes/codeList/RiderPlan/P> a skos:Concept ;
+  skos:inScheme <https://example.test/bikes/codeList/RiderPlan> ; skos:notation "PAY_AS_YOU_GO" ; skos:prefLabel "Pay as you go"@en .
+<https://example.test/bikes/codeList/RiderPlan/M> a skos:Concept ;
+  skos:inScheme <https://example.test/bikes/codeList/RiderPlan> ; skos:notation "MONTHLY" ; skos:prefLabel "Monthly"@en .
+
+# Area
+<https://example.test/bikes/Area/area_id> a owl:DatatypeProperty ; rdfs:domain bk:Area ; rdfs:range xsd:integer ;
+  rdfs:label "area_id"@en ; skos:prefLabel "Mã khu vực"@vi .
+<https://example.test/bikes/Area/area_name> a owl:DatatypeProperty ; rdfs:domain bk:Area ; rdfs:range xsd:string ;
+  rdfs:label "area_name"@en ; skos:prefLabel "Tên khu vực"@vi .
+<https://example.test/bikes/Area/parent_area> a owl:ObjectProperty ; rdfs:domain bk:Area ; rdfs:range bk:Area ;
+  rdfs:label "parent_area"@en ; skos:prefLabel "Khu vực cha"@vi .
+
+# Station
+<https://example.test/bikes/Station/station_id> a owl:DatatypeProperty ; rdfs:domain bk:Station ; rdfs:range xsd:integer ;
+  rdfs:label "station_id"@en ; skos:prefLabel "Mã trạm"@vi .
+<https://example.test/bikes/Station/station_name> a owl:DatatypeProperty ; rdfs:domain bk:Station ; rdfs:range xsd:string ;
+  rdfs:label "station_name"@en ; skos:prefLabel "Tên trạm"@vi .
+<https://example.test/bikes/Station/dock_count> a owl:DatatypeProperty ; rdfs:domain bk:Station ; rdfs:range xsd:integer ;
+  rdfs:label "dock_count"@en ; skos:prefLabel "Số chỗ đỗ"@vi ; bk:unit "docks" .
+<https://example.test/bikes/Station/opened_on> a owl:DatatypeProperty ; rdfs:domain bk:Station ; rdfs:range xsd:date ;
+  rdfs:label "opened_on"@en ; skos:prefLabel "Ngày mở"@vi .
+<https://example.test/bikes/Station/trips_last_30_days> a owl:DatatypeProperty ; rdfs:domain bk:Station ; rdfs:range xsd:integer ;
+  rdfs:label "trips_last_30_days"@en ; skos:prefLabel "Số chuyến 30 ngày"@vi ; bk:unit "trips" ; bk:source "Trip analytics" .
+<https://example.test/bikes/Station/area> a owl:ObjectProperty ; rdfs:domain bk:Station ; rdfs:range bk:Area ;
+  rdfs:label "area"@en ; skos:prefLabel "Khu vực"@vi .
+
+# Bike model
+<https://example.test/bikes/BikeModel/model_code> a owl:DatatypeProperty ; rdfs:domain bk:BikeModel ; rdfs:range xsd:string ;
+  rdfs:label "model_code"@en ; skos:prefLabel "Mã mẫu"@vi .
+<https://example.test/bikes/BikeModel/model_name> a owl:DatatypeProperty ; rdfs:domain bk:BikeModel ; rdfs:range xsd:string ;
+  rdfs:label "model_name"@en ; skos:prefLabel "Tên mẫu"@vi .
+<https://example.test/bikes/BikeModel/frame_size> a owl:DatatypeProperty ; rdfs:domain bk:BikeModel ; rdfs:range xsd:decimal ;
+  rdfs:label "frame_size"@en ; skos:prefLabel "Cỡ khung"@vi ; bk:unit "cm" .
+<https://example.test/bikes/BikeModel/is_electric> a owl:DatatypeProperty ; rdfs:domain bk:BikeModel ; rdfs:range xsd:boolean ;
+  rdfs:label "is_electric"@en ; skos:prefLabel "Xe điện"@vi .
+
+# Bike
+<https://example.test/bikes/Bike/bike_id> a owl:DatatypeProperty ; rdfs:domain bk:Bike ; rdfs:range xsd:integer ;
+  rdfs:label "bike_id"@en ; skos:prefLabel "Mã xe"@vi .
+<https://example.test/bikes/Bike/serial_number> a owl:DatatypeProperty ; rdfs:domain bk:Bike ; rdfs:range xsd:string ;
+  rdfs:label "serial_number"@en ; skos:prefLabel "Số khung"@vi ; bk:source "Fleet register" .
+<https://example.test/bikes/Bike/status> a owl:DatatypeProperty ; rdfs:domain bk:Bike ; rdfs:range xsd:string ;
+  rdfs:label "status"@en ; skos:prefLabel "Trạng thái"@vi ;
+  bk:hasCodeList <https://example.test/bikes/codeList/BikeStatus> .
+<https://example.test/bikes/Bike/odometer_km> a owl:DatatypeProperty ; rdfs:domain bk:Bike ; rdfs:range xsd:decimal ;
+  rdfs:label "odometer_km"@en ; skos:prefLabel "Số km đã chạy"@vi ; bk:unit "km" .
+<https://example.test/bikes/Bike/home_station> a owl:ObjectProperty ; rdfs:domain bk:Bike ; rdfs:range bk:Station ;
+  rdfs:label "home_station"@en ; skos:prefLabel "Trạm gốc"@vi .
+<https://example.test/bikes/Bike/bike_model> a owl:ObjectProperty ; rdfs:domain bk:Bike ; rdfs:range bk:BikeModel ;
+  rdfs:label "bike_model"@en ; skos:prefLabel "Mẫu xe"@vi .
+
+# Rider
+<https://example.test/bikes/Rider/rider_id> a owl:DatatypeProperty ; rdfs:domain bk:Rider ; rdfs:range xsd:integer ;
+  rdfs:label "rider_id"@en ; skos:prefLabel "Mã khách"@vi .
+<https://example.test/bikes/Rider/display_name> a owl:DatatypeProperty ; rdfs:domain bk:Rider ; rdfs:range xsd:string ;
+  rdfs:label "display_name"@en ; skos:prefLabel "Tên hiển thị"@vi .
+<https://example.test/bikes/Rider/plan> a owl:DatatypeProperty ; rdfs:domain bk:Rider ; rdfs:range xsd:string ;
+  rdfs:label "plan"@en ; skos:prefLabel "Gói thuê"@vi ;
+  bk:hasCodeList <https://example.test/bikes/codeList/RiderPlan> .
+<https://example.test/bikes/Rider/joined_at> a owl:DatatypeProperty ; rdfs:domain bk:Rider ; rdfs:range xsd:dateTime ;
+  rdfs:label "joined_at"@en ; skos:prefLabel "Ngày tham gia"@vi .
+
+# Trip
+<https://example.test/bikes/Trip/trip_id> a owl:DatatypeProperty ; rdfs:domain bk:Trip ; rdfs:range xsd:integer ;
+  rdfs:label "trip_id"@en ; skos:prefLabel "Mã chuyến"@vi .
+<https://example.test/bikes/Trip/started_at> a owl:DatatypeProperty ; rdfs:domain bk:Trip ; rdfs:range xsd:dateTime ;
+  rdfs:label "started_at"@en ; skos:prefLabel "Bắt đầu lúc"@vi .
+<https://example.test/bikes/Trip/duration_minutes> a owl:DatatypeProperty ; rdfs:domain bk:Trip ; rdfs:range xsd:integer ;
+  rdfs:label "duration_minutes"@en ; skos:prefLabel "Thời lượng"@vi ; bk:unit "minutes" .
+<https://example.test/bikes/Trip/distance_km> a owl:DatatypeProperty ; rdfs:domain bk:Trip ; rdfs:range xsd:decimal ;
+  rdfs:label "distance_km"@en ; skos:prefLabel "Quãng đường"@vi ; bk:unit "km" .
+<https://example.test/bikes/Trip/fare_amount> a owl:DatatypeProperty ; rdfs:domain bk:Trip ; rdfs:range xsd:decimal ;
+  rdfs:label "fare_amount"@en ; skos:prefLabel "Tiền thuê"@vi ; bk:unit "VND" ; bk:source "Payments" .
+<https://example.test/bikes/Trip/bike> a owl:ObjectProperty ; rdfs:domain bk:Trip ; rdfs:range bk:Bike ;
+  rdfs:label "bike"@en ; skos:prefLabel "Xe"@vi .
+<https://example.test/bikes/Trip/rider> a owl:ObjectProperty ; rdfs:domain bk:Trip ; rdfs:range bk:Rider ;
+  rdfs:label "rider"@en ; skos:prefLabel "Khách thuê"@vi .
+<https://example.test/bikes/Trip/start_station> a owl:ObjectProperty ; rdfs:domain bk:Trip ; rdfs:range bk:Station ;
+  rdfs:label "start_station"@en ; skos:prefLabel "Trạm bắt đầu"@vi .
+<https://example.test/bikes/Trip/end_station> a owl:ObjectProperty ; rdfs:domain bk:Trip ; rdfs:range bk:Station ;
+  rdfs:label "end_station"@en ; skos:prefLabel "Trạm kết thúc"@vi .

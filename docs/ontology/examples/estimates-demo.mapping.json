@@ -1,0 +1,26 @@
+{
+  "format": "lumora.ontology-mapping/v1",
+  "datasources": [
+    {
+      "objectType": "office",
+      "kind": "File",
+      "source": "offices_master.csv",
+      "headerRow": 1,
+      "primaryKeyField": "code",
+      "mappings": [
+        {
+          "sourceField": "code",
+          "property": "officeCode"
+        },
+        {
+          "sourceField": "name",
+          "property": "name"
+        },
+        {
+          "sourceField": "region",
+          "property": "region"
+        }
+      ]
+    }
+  ]
+}

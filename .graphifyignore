@@ -1,0 +1,11 @@
+# Kept out of the graphify code graph.
+# Settings files that can hold secrets
+.env*
+appsettings*.json
+local.settings*.json
+# Generated or bulky code
+**/Migrations/
+dist/
+Pods/
+# Installed agent skills, not product code
+.agents/

@@ -1,0 +1,490 @@
+{
+  "format": "lumora.ontology/v1",
+  "pack": {
+    "apiName": "Estimates_Demo",
+    "displayName": "Estimate management",
+    "description": "Construction estimates, their work items and offices.",
+    "visibility": "Prominent",
+    "groups": [
+      "Estimates"
+    ]
+  },
+  "operationalSpec": "# Estimate management (Estimates_Demo)\n\nThis pack replaces the old estimate screens with one workbook, `estimates_2026.xlsx`.\n\n## Sheets and screens\n\n- **Projects** replaces the *Estimate list* screen: one row per estimate project.\n- **Lines** replaces the *Estimate detail* screen: one row per work item of a project.\n- **Offices** replaces the *Office master* screen.\n\n## Status flow\n\nDraft → Submitted → Won or Lost. Only Submitted estimates can become Won or Lost.\nWin rate = Won / (Won + Lost), counted per office.\n\n## Approval rules\n\n- Estimates up to 500 million JPY are approved by the office manager.\n- Estimates above 500 million JPY need the regional director's approval.\n  The Kanto region director is Director Sato; the Kansai region director is Director Ito.\n\n## Units\n\nAmounts are in JPY. Contract values in the Projects sheet are in millions of JPY.\n",
+  "valueTypes": [
+    {
+      "apiName": "jpyAmount",
+      "displayName": "JPY amount",
+      "description": "An amount in Japanese yen.",
+      "baseType": "Decimal",
+      "constraints": {
+        "minimum": 0,
+        "scale": 0
+      }
+    },
+    {
+      "apiName": "estimateStatus",
+      "displayName": "Estimate status",
+      "description": "Where an estimate is in its lifecycle.",
+      "baseType": "String",
+      "constraints": {
+        "allowedValues": [
+          "Draft",
+          "Submitted",
+          "Won",
+          "Lost"
+        ]
+      }
+    },
+    {
+      "apiName": "officeCode",
+      "displayName": "Office code",
+      "baseType": "String",
+      "constraints": {
+        "pattern": "^[A-Z0-9-]{2,12}$"
+      }
+    }
+  ],
+  "objectTypes": [
+    {
+      "apiName": "office",
+      "displayName": "Office",
+      "pluralDisplayName": "Offices",
+      "description": "A branch office that prepares estimates.",
+      "primaryKeyProperty": "officeCode",
+      "titleProperty": "name",
+      "status": "Active",
+      "properties": [
+        {
+          "apiName": "officeCode",
+          "displayName": "Office code",
+          "valueType": "officeCode",
+          "isRequired": true
+        },
+        {
+          "apiName": "name",
+          "displayName": "Name",
+          "baseType": "String",
+          "isRequired": true
+        },
+        {
+          "apiName": "region",
+          "displayName": "Region",
+          "description": "Kanto or Kansai.",
+          "baseType": "String"
+        }
+      ]
+    },
+    {
+      "apiName": "estimateProject",
+      "displayName": "Estimate project",
+      "pluralDisplayName": "Estimate projects",
+      "description": "An estimate prepared for a construction project.",
+      "primaryKeyProperty": "projectCode",
+      "titleProperty": "name",
+      "visibility": "Prominent",
+      "status": "Active",
+      "properties": [
+        {
+          "apiName": "projectCode",
+          "displayName": "Project code",
+          "baseType": "String",
+          "isRequired": true
+        },
+        {
+          "apiName": "name",
+          "displayName": "Project name",
+          "baseType": "String",
+          "isRequired": true
+        },
+        {
+          "apiName": "officeCode",
+          "displayName": "Office",
+          "valueType": "officeCode",
+          "isRequired": true
+        },
+        {
+          "apiName": "status",
+          "displayName": "Status",
+          "valueType": "estimateStatus",
+          "isRequired": true
+        },
+        {
+          "apiName": "contractValue",
+          "displayName": "Contract value (JPY m)",
+          "description": "In millions of JPY.",
+          "baseType": "Decimal"
+        },
+        {
+          "apiName": "submittedOn",
+          "displayName": "Submitted on",
+          "baseType": "Date"
+        }
+      ],
+      "writebackEnabled": true
+    },
+    {
+      "apiName": "estimateLine",
+      "displayName": "Estimate line",
+      "pluralDisplayName": "Estimate lines",
+      "description": "One work item of an estimate.",
+      "primaryKeyProperty": "lineId",
+      "titleProperty": "workItem",
+      "properties": [
+        {
+          "apiName": "lineId",
+          "displayName": "Line ID",
+          "baseType": "String",
+          "isRequired": true
+        },
+        {
+          "apiName": "projectCode",
+          "displayName": "Project code",
+          "baseType": "String",
+          "isRequired": true
+        },
+        {
+          "apiName": "workItem",
+          "displayName": "Work item",
+          "baseType": "String",
+          "isRequired": true
+        },
+        {
+          "apiName": "quantity",
+          "displayName": "Quantity",
+          "baseType": "Decimal"
+        },
+        {
+          "apiName": "unit",
+          "displayName": "Unit",
+          "baseType": "String"
+        },
+        {
+          "apiName": "unitPrice",
+          "displayName": "Unit price",
+          "valueType": "jpyAmount"
+        }
+      ]
+    },
+    {
+      "apiName": "estimateNote",
+      "displayName": "Estimate note",
+      "pluralDisplayName": "Estimate notes",
+      "description": "A note an estimator or agent adds to a project. Stored by the ontology (Native).",
+      "primaryKeyProperty": "noteId",
+      "titleProperty": "text",
+      "visibility": "Normal",
+      "status": "Active",
+      "writebackEnabled": true,
+      "properties": [
+        {
+          "apiName": "noteId",
+          "displayName": "Note ID",
+          "baseType": "String",
+          "isRequired": true
+        },
+        {
+          "apiName": "projectCode",
+          "displayName": "Project code",
+          "baseType": "String",
+          "isRequired": true
+        },
+        {
+          "apiName": "text",
+          "displayName": "Note",
+          "baseType": "String",
+          "isRequired": true
+        },
+        {
+          "apiName": "createdOn",
+          "displayName": "Created on",
+          "baseType": "Date"
+        }
+      ]
+    }
+  ],
+  "linkTypes": [
+    {
+      "apiName": "officeProjects",
+      "description": "The office that prepares a project's estimate.",
+      "cardinality": "OneToMany",
+      "source": {
+        "objectType": "office",
+        "apiName": "projects",
+        "displayName": "Projects"
+      },
+      "target": {
+        "objectType": "estimateProject",
+        "apiName": "office",
+        "displayName": "Office"
+      },
+      "foreignKeyProperty": "officeCode"
+    },
+    {
+      "apiName": "projectLines",
+      "cardinality": "OneToMany",
+      "source": {
+        "objectType": "estimateProject",
+        "apiName": "lines",
+        "displayName": "Lines"
+      },
+      "target": {
+        "objectType": "estimateLine",
+        "apiName": "project",
+        "displayName": "Project"
+      },
+      "foreignKeyProperty": "projectCode"
+    },
+    {
+      "apiName": "projectNotes",
+      "description": "Notes written about a project.",
+      "cardinality": "OneToMany",
+      "source": {
+        "objectType": "estimateProject",
+        "apiName": "notes",
+        "displayName": "Notes"
+      },
+      "target": {
+        "objectType": "estimateNote",
+        "apiName": "project",
+        "displayName": "Project"
+      },
+      "foreignKeyProperty": "projectCode"
+    }
+  ],
+  "actionTypes": [
+    {
+      "apiName": "submitEstimate",
+      "displayName": "Submit estimate",
+      "description": "Moves a draft estimate to Submitted and records the date.",
+      "confirmation": "UserConfirms",
+      "revertible": true,
+      "parameters": [
+        {
+          "apiName": "project",
+          "displayName": "Project",
+          "objectType": "estimateProject"
+        }
+      ],
+      "rules": [
+        {
+          "kind": "ModifyObject",
+          "objectType": "estimateProject",
+          "object": "$project",
+          "values": {
+            "status": "Submitted",
+            "submittedOn": "$today"
+          }
+        }
+      ],
+      "submissionCriteria": [
+        {
+          "parameter": "project.status",
+          "operator": "Equals",
+          "value": "Draft",
+          "message": "Only draft estimates can be submitted."
+        }
+      ]
+    },
+    {
+      "apiName": "markWon",
+      "displayName": "Mark estimate as won",
+      "description": "Records that a submitted estimate was won. A workspace owner approves it.",
+      "confirmation": "ApproverConfirms",
+      "revertible": true,
+      "parameters": [
+        {
+          "apiName": "project",
+          "displayName": "Project",
+          "objectType": "estimateProject"
+        }
+      ],
+      "rules": [
+        {
+          "kind": "ModifyObject",
+          "objectType": "estimateProject",
+          "object": "$project",
+          "values": {
+            "status": "Won"
+          }
+        }
+      ],
+      "submissionCriteria": [
+        {
+          "parameter": "project.status",
+          "operator": "Equals",
+          "value": "Submitted",
+          "message": "Only submitted estimates can be marked as won."
+        }
+      ]
+    },
+    {
+      "apiName": "addNote",
+      "displayName": "Add note",
+      "description": "Adds a note to a project.",
+      "confirmation": "None",
+      "revertible": true,
+      "parameters": [
+        {
+          "apiName": "project",
+          "displayName": "Project",
+          "objectType": "estimateProject"
+        },
+        {
+          "apiName": "text",
+          "displayName": "Note",
+          "baseType": "String"
+        }
+      ],
+      "rules": [
+        {
+          "kind": "CreateObject",
+          "objectType": "estimateNote",
+          "values": {
+            "projectCode": "$project",
+            "text": "$text",
+            "createdOn": "$today"
+          }
+        }
+      ]
+    }
+  ],
+  "functions": [
+    {
+      "apiName": "estimates.search_documents",
+      "displayName": "Search estimate documents",
+      "description": "Searches the agent's knowledge files for estimate rules and reports.",
+      "implementationKey": "knowledge.search",
+      "parameters": [
+        {
+          "apiName": "query",
+          "baseType": "String"
+        }
+      ],
+      "output": {
+        "baseType": "Json"
+      }
+    },
+    {
+      "apiName": "estimates.analyze_workbook",
+      "displayName": "Analyze the estimate workbook",
+      "description": "Reads the attached estimate workbook with the code interpreter.",
+      "implementationKey": "files.analyze"
+    }
+  ],
+  "datasources": [
+    {
+      "objectType": "office",
+      "kind": "File",
+      "source": "estimates_2026.xlsx",
+      "sheet": "Offices",
+      "headerRow": 1,
+      "primaryKeyField": "Office code",
+      "mappings": [
+        {
+          "sourceField": "Office code",
+          "property": "officeCode"
+        },
+        {
+          "sourceField": "Office",
+          "property": "name"
+        },
+        {
+          "sourceField": "Region",
+          "property": "region"
+        }
+      ]
+    },
+    {
+      "objectType": "estimateProject",
+      "kind": "File",
+      "source": "estimates_2026.xlsx",
+      "sheet": "Projects",
+      "headerRow": 1,
+      "primaryKeyField": "Code",
+      "mappings": [
+        {
+          "sourceField": "Code",
+          "property": "projectCode"
+        },
+        {
+          "sourceField": "Project",
+          "property": "name"
+        },
+        {
+          "sourceField": "Office code",
+          "property": "officeCode"
+        },
+        {
+          "sourceField": "Status",
+          "property": "status"
+        },
+        {
+          "sourceField": "Contract value (JPY m)",
+          "property": "contractValue"
+        },
+        {
+          "sourceField": "Submitted",
+          "property": "submittedOn"
+        }
+      ]
+    },
+    {
+      "objectType": "estimateLine",
+      "kind": "File",
+      "source": "estimates_2026.xlsx",
+      "sheet": "Lines",
+      "headerRow": 1,
+      "primaryKeyField": "Line",
+      "mappings": [
+        {
+          "sourceField": "Line",
+          "property": "lineId"
+        },
+        {
+          "sourceField": "Project code",
+          "property": "projectCode"
+        },
+        {
+          "sourceField": "Work item",
+          "property": "workItem"
+        },
+        {
+          "sourceField": "Quantity",
+          "property": "quantity"
+        },
+        {
+          "sourceField": "Unit",
+          "property": "unit"
+        },
+        {
+          "sourceField": "Unit price",
+          "property": "unitPrice"
+        }
+      ]
+    },
+    {
+      "objectType": "estimateNote",
+      "kind": "Native",
+      "source": "estimateNotes",
+      "primaryKeyField": "noteId",
+      "mappings": [
+        {
+          "sourceField": "noteId",
+          "property": "noteId"
+        },
+        {
+          "sourceField": "projectCode",
+          "property": "projectCode"
+        },
+        {
+          "sourceField": "text",
+          "property": "text"
+        },
+        {
+          "sourceField": "createdOn",
+          "property": "createdOn"
+        }
+      ]
+    }
+  ]
+}

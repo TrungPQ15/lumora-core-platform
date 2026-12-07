@@ -1,0 +1,205 @@
+using Lumora.Core.Application.Common;
+using Lumora.Core.Application.Errors;
+using Lumora.Core.Domain.Enums;
+
+namespace Lumora.Core.Application.Features.Channels;
+
+// ---- Messaging channels (2026-12-07): an agent answers customers on Telegram and Facebook Messenger. ----
+
+/// <summary>A connected bot or Page. The token is never returned.</summary>
+public sealed record AgentChannelResponse(
+    Guid Id,
+    Guid AgentId,
+    string Kind,
+    string Name,
+    string ExternalId,
+    bool IsEnabled,
+    Guid OwnerUserId,
+    string? OwnerName,
+    Guid? HandoffDepartmentId,
+    DateTime? LastEventAt,
+    string? LastError,
+    DateTime CreatedAt);
+
+/// <summary>Telegram: the bot token from BotFather. Messenger: the Page id and its Page access token.</summary>
+public sealed record ConnectAgentChannelRequest(string? Kind, string? Token, string? PageId, Guid? HandoffDepartmentId = null);
+
+public sealed record UpdateAgentChannelRequest(bool? IsEnabled, Guid? HandoffDepartmentId, bool ClearHandoffDepartment = false);
+
+/// <summary>Which channels this server can connect, and the address Messenger's app settings need.</summary>
+public sealed record ChannelSetupResponse(bool TelegramAvailable, bool MessengerAvailable, string? MessengerWebhookUrl,
+    string? PublicApiBaseUrl);
+
+public sealed record ChannelConversationResponse(
+    Guid Id,
+    Guid ChannelId,
+    string ChannelKind,
+    string ChannelName,
+    Guid AgentId,
+    string AgentName,
+    /// <summary>The customer's name from the app; null when it gave none (the web app shows the app and <c>CustomerRef</c>).</summary>
+    string? DisplayName,
+    /// <summary>The end of the customer's id on the app, to tell nameless customers apart.</summary>
+    string CustomerRef,
+    string Status,
+    Guid? AssigneeUserId,
+    string? AssigneeName,
+    string? HandoffReason,
+    string LastMessagePreview,
+    string LastMessageKind,
+    DateTime LastMessageAt,
+    DateTime LastInboundAt,
+    bool NeedsReply,
+    /// <summary>False when Messenger's 24-hour window after the customer's last message has passed.</summary>
+    bool CanReply);
+
+public sealed record ChannelInboxCounts(int NeedsPerson, int Agent, int Closed);
+
+public sealed record ChannelConversationPage(
+    IReadOnlyList<ChannelConversationResponse> Items, int Page, int PageSize, int TotalCount, ChannelInboxCounts Counts);
+
+public sealed record ChannelMessageResponse(
+    Guid Id, string Author, string Kind, Guid? StaffUserId, string? StaffName, string Text, string Delivery, string? Error,
+    DateTime CreatedAt);
+
+public sealed record ChannelConversationDetail(ChannelConversationResponse Conversation, IReadOnlyList<ChannelMessageResponse> Messages);
+
+public sealed record ChannelReplyRequest(string? Text);
+
+public sealed record ChannelInboxQuery
+{
+    /// <summary>needsPerson (default), agent, closed or all.</summary>
+    public string? Status { get; init; }
+    public string? Search { get; init; }
+    public int? Page { get; init; }
+    public int? PageSize { get; init; }
+}
+
+public static class ChannelErrors
+{
+    public static readonly AppError NotFound = new("CHANNEL_NOT_FOUND", "The channel was not found.", ErrorType.NotFound);
+    public static readonly AppError ConversationNotFound = new("CHANNEL_CONVERSATION_NOT_FOUND", "The conversation was not found.",
+        ErrorType.NotFound);
+    public static readonly AppError AgentNotFound = new("CHANNEL_AGENT_NOT_FOUND", "The agent was not found.", ErrorType.NotFound);
+    public static readonly AppError InvalidKind = new("CHANNEL_INVALID_KIND", "Choose Telegram or Messenger.", ErrorType.Validation);
+    public static readonly AppError TokenRequired = new("CHANNEL_TOKEN_REQUIRED", "Enter the token.", ErrorType.Validation);
+    public static readonly AppError PageRequired = new("CHANNEL_PAGE_REQUIRED", "Enter the Page id.", ErrorType.Validation);
+    public static readonly AppError TokenRejected = new("CHANNEL_TOKEN_REJECTED",
+        "The app did not accept this token. Check it and try again.", ErrorType.Validation);
+    public static readonly AppError AlreadyConnected = new("CHANNEL_ALREADY_CONNECTED",
+        "This bot or Page is already connected to an agent.", ErrorType.Conflict);
+    public static readonly AppError NotConfigured = new("CHANNEL_NOT_CONFIGURED",
+        "This channel is not set up on the server yet (public address or app settings).", ErrorType.Validation);
+    public static readonly AppError WebhookFailed = new("CHANNEL_WEBHOOK_FAILED",
+        "The app did not accept the webhook. Try again in a moment.", ErrorType.Failure);
+    public static readonly AppError DepartmentNotFound = new("CHANNEL_DEPARTMENT_NOT_FOUND", "The department was not found.",
+        ErrorType.Validation);
+    public static readonly AppError EmptyText = new("CHANNEL_EMPTY_TEXT", "Write a message.", ErrorType.Validation);
+    public static readonly AppError TextTooLong = new("CHANNEL_TEXT_TOO_LONG", "The message is too long.", ErrorType.Validation);
+    public static readonly AppError ReplyWindowClosed = new("CHANNEL_REPLY_WINDOW_CLOSED",
+        "Messenger allows replies only for 24 hours after the customer's last message.", ErrorType.Validation);
+    public static readonly AppError SendFailed = new("CHANNEL_SEND_FAILED",
+        "The message could not be delivered. Try again.", ErrorType.Failure);
+    public static readonly AppError InvalidQuery = new("CHANNEL_INVALID_QUERY", "The filters are not valid.", ErrorType.Validation);
+}
+
+/// <summary>The webhook routes, shared by the API's controllers and the addresses given to the apps.</summary>
+public static class ChannelWebhookRoutes
+{
+    public const string Telegram = "api/channels/telegram";
+    public const string Messenger = "api/channels/messenger";
+}
+
+/// <summary>Configuration section <c>Channels</c>.</summary>
+public sealed class ChannelOptions
+{
+    public const string SectionName = "Channels";
+
+    /// <summary>The API's public address for webhooks; Email:PublicApiBaseUrl when empty.</summary>
+    public string? PublicApiBaseUrl { get; set; }
+    public string TelegramApiBaseUrl { get; set; } = "https://api.telegram.org";
+    public string GraphApiBaseUrl { get; set; } = "https://graph.facebook.com";
+    public string GraphApiVersion { get; set; } = "v21.0";
+    /// <summary>The Meta app's secret, to check the X-Hub-Signature-256 of Messenger webhooks.</summary>
+    public string? MessengerAppSecret { get; set; }
+    /// <summary>The verify token typed into the Meta app's webhook settings.</summary>
+    public string? MessengerVerifyToken { get; set; }
+
+    // ---- How the agent answers (defaults chosen for short customer chats; tune per deployment). ----
+
+    /// <summary>How many recent messages the agent reads before answering.</summary>
+    public int TranscriptMessages { get; set; } = 20;
+    /// <summary>The most characters of those messages the agent reads.</summary>
+    public int TranscriptCharacters { get; set; } = 12_000;
+    /// <summary>Longer answers are cut (Messenger accepts up to 2,000 characters a message).</summary>
+    public int MaxReplyCharacters { get; set; } = 2_000;
+    /// <summary>Failed tries before the conversation goes to a person.</summary>
+    public int MaxReplyAttempts { get; set; } = 3;
+    public int ReplyTimeoutSeconds { get; set; } = 120;
+    /// <summary>Messages a person sees when opening a conversation in the inbox.</summary>
+    public int InboxHistoryMessages { get; set; } = 200;
+
+    public bool MessengerConfigured =>
+        !string.IsNullOrWhiteSpace(MessengerAppSecret) && !string.IsNullOrWhiteSpace(MessengerVerifyToken);
+}
+
+public interface IAgentChannelService
+{
+    Task<Result<ChannelSetupResponse>> GetSetupAsync(CancellationToken cancellationToken);
+    Task<Result<IReadOnlyList<AgentChannelResponse>>> ListAsync(Guid tenantId, Guid agentId, CancellationToken cancellationToken);
+    Task<Result<AgentChannelResponse>> ConnectAsync(Guid tenantId, Guid userId, Guid agentId, ConnectAgentChannelRequest request,
+        CancellationToken cancellationToken);
+    Task<Result<AgentChannelResponse>> UpdateAsync(Guid tenantId, Guid agentId, Guid channelId, UpdateAgentChannelRequest request,
+        CancellationToken cancellationToken);
+    Task<Result> DeleteAsync(Guid tenantId, Guid agentId, Guid channelId, CancellationToken cancellationToken);
+}
+
+public interface IChannelWebhookService
+{
+    /// <summary>A Telegram update for one bot; false when the secret does not match (the call is refused).</summary>
+    Task<bool> HandleTelegramAsync(Guid channelId, string? secret, string body, CancellationToken cancellationToken);
+    /// <summary>The verify request Meta sends when the webhook URL is saved: the challenge, or null to refuse.</summary>
+    string? VerifyMessenger(string? mode, string? verifyToken, string? challenge);
+    /// <summary>A Messenger event batch; false when the signature does not match.</summary>
+    Task<bool> HandleMessengerAsync(string? signature, byte[] body, CancellationToken cancellationToken);
+}
+
+public interface IChannelInboxService
+{
+    Task<Result<ChannelConversationPage>> ListAsync(Guid tenantId, ChannelInboxQuery query, CancellationToken cancellationToken);
+    Task<Result<ChannelConversationDetail>> GetAsync(Guid tenantId, Guid conversationId, CancellationToken cancellationToken);
+    /// <summary>Sends a staff message; replying takes the conversation over from the agent.</summary>
+    Task<Result<ChannelConversationDetail>> ReplyAsync(Guid tenantId, Guid userId, Guid conversationId, ChannelReplyRequest request,
+        CancellationToken cancellationToken);
+    Task<Result<ChannelConversationDetail>> TakeOverAsync(Guid tenantId, Guid userId, Guid conversationId, CancellationToken cancellationToken);
+    /// <summary>Gives the conversation back to the agent, which answers the customer's next message.</summary>
+    Task<Result<ChannelConversationDetail>> ReturnToAgentAsync(Guid tenantId, Guid userId, Guid conversationId,
+        CancellationToken cancellationToken);
+    Task<Result<ChannelConversationDetail>> CloseAsync(Guid tenantId, Guid userId, Guid conversationId, CancellationToken cancellationToken);
+}
+
+/// <summary>Answers customer messages the agent has not answered yet (background work).</summary>
+public interface IChannelReplyWorker
+{
+    Task<bool> RunNextAsync(string owner, CancellationToken cancellationToken);
+}
+
+// ---- The apps' APIs ----
+
+public sealed record ChannelAccount(string ExternalId, string Name);
+
+public sealed record ChannelSendResult(bool Sent, string? Error = null);
+
+/// <summary>Telegram's Bot API and Facebook's Graph API, behind one port so the services can be tested.</summary>
+public interface IChannelPlatformClient
+{
+    /// <summary>The bot (getMe) or the Page (/{page-id}) the token belongs to; null when the app refuses the token.</summary>
+    Task<ChannelAccount?> IdentifyAsync(ChannelKind kind, string token, string? pageId, CancellationToken cancellationToken);
+    /// <summary>Telegram setWebhook with the secret; Messenger subscribes the Page to the app. Null on success.</summary>
+    Task<string?> RegisterAsync(ChannelKind kind, string token, string externalId, string webhookUrl, string secret,
+        CancellationToken cancellationToken);
+    /// <summary>Best effort: Telegram deleteWebhook; Messenger unsubscribes the Page.</summary>
+    Task UnregisterAsync(ChannelKind kind, string token, string externalId, CancellationToken cancellationToken);
+    Task<ChannelSendResult> SendTextAsync(ChannelKind kind, string token, string externalId, string recipientId, string text,
+        CancellationToken cancellationToken);
+}

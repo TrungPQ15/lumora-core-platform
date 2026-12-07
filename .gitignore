@@ -1,0 +1,8 @@
+**/bin/
+**/obj/
+**/TestResults/
+.vs/
+.DS_Store
+node_modules/
+artifacts/
+graphify-out/

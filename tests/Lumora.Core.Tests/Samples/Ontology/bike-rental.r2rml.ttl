@@ -1,0 +1,79 @@
+# R2RML mapping for the made-up bike rental model: which tables and queries each type is read from. Not real data.
+@prefix rr: <http://www.w3.org/ns/r2rml#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix map: <https://example.test/bikes/mapping/> .
+
+map:AreaMap a rr:TriplesMap ;
+  rr:logicalTable [ rr:tableName "rental.area" ] ;
+  rr:subjectMap [ rr:template "https://example.test/bikes/area/{area_id}" ; rr:class <https://example.test/bikes/Area> ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Area/area_id> ; rr:objectMap [ rr:column "area_id" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Area/area_name> ; rr:objectMap [ rr:column "area_name" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Area/parent_area> ;
+    rr:objectMap [ rr:template "https://example.test/bikes/area/{parent_area_id}" ; rr:termType rr:IRI ] ] .
+
+map:StationMap a rr:TriplesMap ;
+  rr:logicalTable [ rr:sqlQuery """SELECT s.id AS station_id, s.name AS station_name, s.docks AS dock_count, s.opened AS opened_on, s.area_id
+    FROM rental.station s WHERE s.closed IS NULL""" ] ;
+  rr:subjectMap [ rr:template "https://example.test/bikes/station/{station_id}" ; rr:class <https://example.test/bikes/Station> ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Station/station_id> ; rr:objectMap [ rr:column "station_id" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Station/station_name> ; rr:objectMap [ rr:column "station_name" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Station/dock_count> ; rr:objectMap [ rr:column "dock_count" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Station/opened_on> ; rr:objectMap [ rr:column "opened_on" ; rr:datatype xsd:date ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Station/area> ;
+    rr:objectMap [ rr:template "https://example.test/bikes/area/{area_id}" ; rr:termType rr:IRI ] ] .
+
+# Adds a computed column to the same stations (no rr:class: matched by the subject template).
+map:StationUsageMap a rr:TriplesMap ;
+  rr:logicalTable [ rr:sqlQuery """WITH recent AS (SELECT t.start_station_id, count(*) AS trips FROM rental.trip t
+      WHERE t.started_at >= now() - interval '30 days' GROUP BY t.start_station_id)
+    SELECT s.id AS station_id, coalesce(r.trips, 0) AS trips_last_30_days FROM rental.station s LEFT JOIN recent r ON r.start_station_id = s.id""" ] ;
+  rr:subjectMap [ rr:template "https://example.test/bikes/station/{station_id}" ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Station/trips_last_30_days> ; rr:objectMap [ rr:column "trips_last_30_days" ] ] .
+
+map:BikeModelMap a rr:TriplesMap ;
+  rr:logicalTable [ rr:tableName "rental.bike_model" ] ;
+  rr:subjectMap [ rr:template "https://example.test/bikes/model/{model_code}" ; rr:class <https://example.test/bikes/BikeModel> ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/BikeModel/model_code> ; rr:objectMap [ rr:column "model_code" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/BikeModel/model_name> ; rr:objectMap [ rr:column "model_name" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/BikeModel/frame_size> ; rr:objectMap [ rr:column "frame_size" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/BikeModel/is_electric> ; rr:objectMap [ rr:column "is_electric" ] ] .
+
+map:BikeMap a rr:TriplesMap ;
+  rr:logicalTable [ rr:sqlQuery """SELECT b.id AS bike_id, b.serial AS serial_number, b.status, b.km AS odometer_km, b.home_station_id, b.model_code
+    FROM rental.bike b JOIN rental.bike_model m ON m.model_code = b.model_code""" ] ;
+  rr:subjectMap [ rr:template "https://example.test/bikes/bike/{bike_id}" ; rr:class <https://example.test/bikes/Bike> ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Bike/bike_id> ; rr:objectMap [ rr:column "bike_id" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Bike/serial_number> ; rr:objectMap [ rr:column "serial_number" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Bike/status> ; rr:objectMap [ rr:column "status" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Bike/odometer_km> ; rr:objectMap [ rr:column "odometer_km" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Bike/home_station> ;
+    rr:objectMap [ rr:template "https://example.test/bikes/station/{home_station_id}" ; rr:termType rr:IRI ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Bike/bike_model> ;
+    rr:objectMap [ rr:template "https://example.test/bikes/model/{model_code}" ; rr:termType rr:IRI ] ] .
+
+map:RiderMap a rr:TriplesMap ;
+  rr:logicalTable [ rr:tableName "rental.rider" ] ;
+  rr:subjectMap [ rr:template "https://example.test/bikes/rider/{rider_id}" ; rr:class <https://example.test/bikes/Rider> ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Rider/rider_id> ; rr:objectMap [ rr:column "rider_id" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Rider/display_name> ; rr:objectMap [ rr:column "display_name" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Rider/plan> ; rr:objectMap [ rr:column "plan" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Rider/joined_at> ; rr:objectMap [ rr:column "joined_at" ] ] .
+
+map:TripMap a rr:TriplesMap ;
+  rr:logicalTable [ rr:sqlQuery """SELECT t.id AS trip_id, t.started_at, t.minutes AS duration_minutes, t.km AS distance_km, p.amount AS fare_amount,
+      t.bike_id, t.rider_id, t.start_station_id, t.end_station_id
+    FROM rental.trip t LEFT JOIN rental.payment p ON p.trip_id = t.id""" ] ;
+  rr:subjectMap [ rr:template "https://example.test/bikes/trip/{trip_id}" ; rr:class <https://example.test/bikes/Trip> ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Trip/trip_id> ; rr:objectMap [ rr:column "trip_id" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Trip/started_at> ; rr:objectMap [ rr:column "started_at" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Trip/duration_minutes> ; rr:objectMap [ rr:column "duration_minutes" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Trip/distance_km> ; rr:objectMap [ rr:column "distance_km" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Trip/fare_amount> ; rr:objectMap [ rr:column "fare_amount" ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Trip/bike> ;
+    rr:objectMap [ rr:template "https://example.test/bikes/bike/{bike_id}" ; rr:termType rr:IRI ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Trip/rider> ;
+    rr:objectMap [ rr:template "https://example.test/bikes/rider/{rider_id}" ; rr:termType rr:IRI ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Trip/start_station> ;
+    rr:objectMap [ rr:template "https://example.test/bikes/station/{start_station_id}" ; rr:termType rr:IRI ] ] ;
+  rr:predicateObjectMap [ rr:predicate <https://example.test/bikes/Trip/end_station> ;
+    rr:objectMap [ rr:template "https://example.test/bikes/station/{end_station_id}" ; rr:termType rr:IRI ] ] .

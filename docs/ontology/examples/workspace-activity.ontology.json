@@ -1,0 +1,153 @@
+{
+  "format": "lumora.ontology/v1",
+  "pack": {
+    "apiName": "Workspace_activity",
+    "displayName": "Workspace activity",
+    "description": "Lumora's own agents, chat threads and replies, read through System types.",
+    "visibility": "Normal",
+    "groups": [
+      "Activity"
+    ]
+  },
+  "operationalSpec": "# Workspace activity (Workspace_activity)\n\nThis pack reads Lumora's own records instead of uploaded files.\n\n- **Agent**: the agents in the tenant that the user may see.\n- **Chat thread**: the user's own chat threads (each user sees only their own).\n- **Agent run**: the user's own agent replies, with model calls and token counts.\n\nRenaming a thread is the only change this pack allows. A workspace owner approves it, because it changes a thread a user may share in reports.\n",
+  "valueTypes": [],
+  "objectTypes": [
+    {
+      "apiName": "agentInfo",
+      "displayName": "Agent",
+      "pluralDisplayName": "Agents",
+      "description": "An agent in the tenant (System, read-only).",
+      "primaryKeyProperty": "agentId",
+      "titleProperty": "name",
+      "visibility": "Normal",
+      "status": "Active",
+      "writebackEnabled": false,
+      "properties": [
+        { "apiName": "agentId", "displayName": "Agent ID", "baseType": "String", "isRequired": true },
+        { "apiName": "name", "displayName": "Name", "baseType": "String" },
+        { "apiName": "category", "displayName": "Category", "baseType": "String" },
+        { "apiName": "status", "displayName": "Status", "baseType": "String" }
+      ]
+    },
+    {
+      "apiName": "chatThread",
+      "displayName": "Chat thread",
+      "pluralDisplayName": "Chat threads",
+      "description": "One of the user's chat threads (System). Only the title can change, through renameThread.",
+      "primaryKeyProperty": "threadId",
+      "titleProperty": "title",
+      "visibility": "Normal",
+      "status": "Active",
+      "writebackEnabled": true,
+      "properties": [
+        { "apiName": "threadId", "displayName": "Thread ID", "baseType": "String", "isRequired": true },
+        { "apiName": "title", "displayName": "Title", "baseType": "String" },
+        { "apiName": "agentId", "displayName": "Agent ID", "baseType": "String" },
+        { "apiName": "status", "displayName": "Status", "baseType": "String" },
+        { "apiName": "updatedAt", "displayName": "Updated", "baseType": "Timestamp" }
+      ]
+    },
+    {
+      "apiName": "agentRun",
+      "displayName": "Agent run",
+      "pluralDisplayName": "Agent runs",
+      "description": "One reply of an agent to the user (System, read-only).",
+      "primaryKeyProperty": "runId",
+      "titleProperty": "runId",
+      "visibility": "Normal",
+      "status": "Active",
+      "writebackEnabled": false,
+      "properties": [
+        { "apiName": "runId", "displayName": "Run ID", "baseType": "String", "isRequired": true },
+        { "apiName": "agentId", "displayName": "Agent ID", "baseType": "String" },
+        { "apiName": "threadId", "displayName": "Thread ID", "baseType": "String" },
+        { "apiName": "status", "displayName": "Status", "baseType": "String" },
+        { "apiName": "modelCallCount", "displayName": "Model calls", "baseType": "Integer" },
+        { "apiName": "outputTokenCount", "displayName": "Output tokens", "baseType": "Integer" },
+        { "apiName": "startedAt", "displayName": "Started", "baseType": "Timestamp" }
+      ]
+    }
+  ],
+  "linkTypes": [
+    {
+      "apiName": "agentThreads",
+      "description": "The threads the user has with an agent.",
+      "cardinality": "OneToMany",
+      "source": { "objectType": "agentInfo", "apiName": "threads", "displayName": "Threads" },
+      "target": { "objectType": "chatThread", "apiName": "agent", "displayName": "Agent" },
+      "foreignKeyProperty": "agentId"
+    },
+    {
+      "apiName": "threadRuns",
+      "description": "The agent replies in a thread.",
+      "cardinality": "OneToMany",
+      "source": { "objectType": "chatThread", "apiName": "runs", "displayName": "Runs" },
+      "target": { "objectType": "agentRun", "apiName": "thread", "displayName": "Thread" },
+      "foreignKeyProperty": "threadId"
+    }
+  ],
+  "actionTypes": [
+    {
+      "apiName": "renameThread",
+      "displayName": "Rename thread",
+      "description": "Gives one of the requester's chat threads a new title. A workspace owner approves it.",
+      "confirmation": "ApproverConfirms",
+      "revertible": true,
+      "parameters": [
+        { "apiName": "thread", "displayName": "Thread", "objectType": "chatThread" },
+        { "apiName": "title", "displayName": "New title", "baseType": "String" }
+      ],
+      "rules": [
+        {
+          "kind": "ModifyObject",
+          "objectType": "chatThread",
+          "object": "$thread",
+          "values": { "title": "$title" }
+        }
+      ]
+    }
+  ],
+  "functions": [],
+  "datasources": [
+    {
+      "objectType": "agentInfo",
+      "kind": "System",
+      "source": "agents",
+      "primaryKeyField": "id",
+      "mappings": [
+        { "sourceField": "id", "property": "agentId" },
+        { "sourceField": "name", "property": "name" },
+        { "sourceField": "category", "property": "category" },
+        { "sourceField": "status", "property": "status" }
+      ]
+    },
+    {
+      "objectType": "chatThread",
+      "kind": "System",
+      "source": "threads",
+      "primaryKeyField": "id",
+      "mappings": [
+        { "sourceField": "id", "property": "threadId" },
+        { "sourceField": "title", "property": "title" },
+        { "sourceField": "agentId", "property": "agentId" },
+        { "sourceField": "status", "property": "status" },
+        { "sourceField": "updatedAt", "property": "updatedAt" }
+      ]
+    },
+    {
+      "objectType": "agentRun",
+      "kind": "System",
+      "source": "runs",
+      "primaryKeyField": "id",
+      "mappings": [
+        { "sourceField": "id", "property": "runId" },
+        { "sourceField": "agentId", "property": "agentId" },
+        { "sourceField": "threadId", "property": "threadId" },
+        { "sourceField": "status", "property": "status" },
+        { "sourceField": "modelCallCount", "property": "modelCallCount" },
+        { "sourceField": "outputTokenCount", "property": "outputTokenCount" },
+        { "sourceField": "startedAt", "property": "startedAt" }
+      ]
+    }
+  ]
+}
