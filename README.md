@@ -23,8 +23,8 @@ scripts/pack-local.sh            # packs into ../../packages/nuget (no publishin
 
 `/Users/trungpq15/Workspace/local/dev-tools/pack-local-nuget.sh` packs this repository together with its
 dependencies (`lumora-ai-platform`, `lumora-identity-platform`). Products read that folder through
-their `nuget.config`. Publishing to a private feed is a separate, explicitly approved step; never
-publish to a public feed.
+their `nuget.config`. Releases to private GitHub Packages are automated from `main`; see
+[`docs/package-publishing-plan.md`](docs/package-publishing-plan.md). Never publish to a public feed.
 
 ## How a product uses Core
 
