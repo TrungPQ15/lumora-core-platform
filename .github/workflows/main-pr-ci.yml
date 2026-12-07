@@ -46,7 +46,11 @@ jobs:
       - name: Restore dependencies
         run: dotnet restore ./Lumora.Core.Platform.sln
         env:
-          GH_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Lumora.AI.Platform.* and Lumora.Identity.Platform.* are published from
+          # other repositories, so this repository's GITHUB_TOKEN gets 403 unless
+          # each package grants it Actions access. GH_PACKAGES_TOKEN is a token
+          # with read:packages; the fallback works once that access is granted.
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
 
       - name: Check formatting
         run: dotnet format ./Lumora.Core.Platform.sln --verify-no-changes --no-restore --verbosity minimal
