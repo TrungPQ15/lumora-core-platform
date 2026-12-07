@@ -1074,21 +1074,21 @@ public static class LumoraCoreServiceCollectionExtensions
           {
               options.InvalidModelStateResponseFactory = context =>
             {
-              // The first rule with its own code names the error and its values; otherwise the generic code.
-              var coded = Lumora.Core.Api.Validation.ValidationResultCapture.Failures(context.HttpContext)
-                .FirstOrDefault(failure => Lumora.Core.Application.Common.ValidationErrors.CodeOf(failure) is not null);
-              var error = coded is null ? null : Lumora.Core.Application.Common.ValidationErrors.From([coded]);
-              return new BadRequestObjectResult(new ErrorResponse(
-              error?.Code ?? ErrorCode.VALIDATION_ERROR,
-              error?.Message ?? "One or more validation errors occurred.",
-              context.ModelState
-                .Where(entry => entry.Value?.Errors.Count > 0)
-                .ToDictionary(
-                  entry => entry.Key,
-                  entry => entry.Value!.Errors
-                    .Select(failure => failure.ErrorMessage)
-                    .ToArray()),
-              error?.Values));
+                // The first rule with its own code names the error and its values; otherwise the generic code.
+                var coded = Lumora.Core.Api.Validation.ValidationResultCapture.Failures(context.HttpContext)
+                  .FirstOrDefault(failure => Lumora.Core.Application.Common.ValidationErrors.CodeOf(failure) is not null);
+                var error = coded is null ? null : Lumora.Core.Application.Common.ValidationErrors.From([coded]);
+                return new BadRequestObjectResult(new ErrorResponse(
+                error?.Code ?? ErrorCode.VALIDATION_ERROR,
+                error?.Message ?? "One or more validation errors occurred.",
+                context.ModelState
+                  .Where(entry => entry.Value?.Errors.Count > 0)
+                  .ToDictionary(
+                    entry => entry.Key,
+                    entry => entry.Value!.Errors
+                      .Select(failure => failure.ErrorMessage)
+                      .ToArray()),
+                error?.Values));
             };
           })
           .AddMvcOptions(options =>

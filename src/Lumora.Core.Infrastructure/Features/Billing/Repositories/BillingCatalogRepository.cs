@@ -31,13 +31,13 @@ public sealed class BillingCatalogRepository(CoreDbContext context) : IBillingCa
 
     public Task<bool> TryUpdateSettingsAsync(BillingCatalogSettings settings, int expectedVersion,
         CancellationToken cancellationToken) => settings switch
-    {
-        BillingSettingsEntity => UpdateAsync(context.Set<BillingSettingsEntity>()
-            .Where(value => value.Id == BillingSettingsEntity.SingletonId), settings, expectedVersion, cancellationToken),
-        TenantBillingSettingsEntity own => UpdateAsync(context.Set<TenantBillingSettingsEntity>()
-            .Where(value => value.TenantId == own.TenantId), settings, expectedVersion, cancellationToken),
-        _ => throw new ArgumentOutOfRangeException(nameof(settings))
-    };
+        {
+            BillingSettingsEntity => UpdateAsync(context.Set<BillingSettingsEntity>()
+                .Where(value => value.Id == BillingSettingsEntity.SingletonId), settings, expectedVersion, cancellationToken),
+            TenantBillingSettingsEntity own => UpdateAsync(context.Set<TenantBillingSettingsEntity>()
+                .Where(value => value.TenantId == own.TenantId), settings, expectedVersion, cancellationToken),
+            _ => throw new ArgumentOutOfRangeException(nameof(settings))
+        };
 
     private static async Task<bool> UpdateAsync<T>(IQueryable<T> rows, BillingCatalogSettings settings, int expectedVersion,
         CancellationToken cancellationToken) where T : BillingCatalogSettings =>
@@ -144,8 +144,8 @@ public sealed class BillingCatalogRepository(CoreDbContext context) : IBillingCa
             .ToDictionaryAsync(value => value.Key, value => value.Count, cancellationToken);
     }
 
+    // Transaction-scoped: serializes cap checks of one promotion across concurrent checkouts.
     public async Task LockPromotionAsync(Guid promotionId, CancellationToken cancellationToken) =>
-        // Transaction-scoped: serializes cap checks of one promotion across concurrent checkouts.
         await context.Database.ExecuteSqlAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({promotionId.ToString()}, 73422))", cancellationToken);
 
