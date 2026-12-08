@@ -112,6 +112,7 @@ public sealed class AgentChatHttpTests
     public async Task A_client_disconnect_during_a_slow_step_ends_the_stream_without_an_error()
     {
         var logs = new RecordingLoggerProvider();
+        var stepStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var stepCancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         using var server = await Server(true, events: () => Events(), logs: logs);
         using var client = server.GetTestClient();
@@ -125,6 +126,9 @@ public sealed class AgentChatHttpTests
         {
             using var reader = new StreamReader(await response.Content.ReadAsStreamAsync());
             Assert.Equal("event: start", await reader.ReadLineAsync());
+            // Disconnect only once the server is inside the slow step. Cancelling right after the first frame can
+            // dispose the iterator before it reaches the step, and then the step never sees the cancellation.
+            await stepStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
             abort.Cancel();
         }
 
@@ -139,6 +143,7 @@ public sealed class AgentChatHttpTests
             yield return new(AgentChatStreamEventType.Started, SessionId: SessionId);
             try
             {
+                stepStarted.TrySetResult();
                 await Task.Delay(Timeout.Infinite, cancellationToken);
             }
             finally
