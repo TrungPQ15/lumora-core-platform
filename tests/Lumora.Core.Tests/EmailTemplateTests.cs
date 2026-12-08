@@ -1,4 +1,5 @@
 using System.Reflection;
+using Lumora.Core.Application.Features.EmailSettings;
 using Lumora.Core.Application.Features.EmailTemplates;
 using Lumora.Core.Application.Interfaces;
 using Lumora.Core.Domain.Constants;
@@ -179,5 +180,24 @@ public sealed class EmailTemplateTests
         var proxy = DispatchProxy.Create<T, BankTransferServiceTests.Handler>();
         ((BankTransferServiceTests.Handler)(object)proxy).InvokeHandler = handler;
         return proxy;
+    }
+
+    [Fact]
+    public void The_built_in_layout_shows_the_brand_prominently_with_or_without_a_logo()
+    {
+        var text = new EmailTemplateText("Hi", "", "<p>Body</p>");
+        var named = EmailTemplateRendering.Render(text, new Dictionary<string, string>(),
+            new EmailLook(null, EmailBranding.Plain("lumora Solution") with { AccentColor = "#1f5b4b" }), "vi").Html;
+        Assert.Contains("border-top:4px solid #1f5b4b", named);
+        Assert.Contains("background:#1f5b4b;color:#ffffff", named);
+        Assert.Contains(">L</span>", named);
+        Assert.Contains("font-size:20px;font-weight:700;color:#18181b\">lumora Solution</span>", named);
+        Assert.Contains("class=\"brand-line\"", named);
+
+        var withLogo = EmailTemplateRendering.Render(text, new Dictionary<string, string>(),
+            new EmailLook(null, EmailBranding.Plain("Bike & Co") with { LogoUrl = "https://cdn.example.test/logo.png" }), "vi").Html;
+        Assert.Contains("<img src=\"https://cdn.example.test/logo.png\" alt=\"Bike &amp; Co\" height=\"40\"", withLogo);
+        Assert.Equal("B", System.Net.WebUtility.HtmlDecode(EmailLayouts.BrandMark("  bike", "#000000").Split('>')[1].Split('<')[0]));
+        Assert.Contains("background:#18181b", EmailLayouts.BrandMark("X", "red"));
     }
 }

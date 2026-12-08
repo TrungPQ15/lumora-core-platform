@@ -59,14 +59,15 @@ public static partial class EmailLayouts
         <title>{{subject}}</title>
         <style>
         body{margin:0;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#18181b}
-        .card{max-width:560px;margin:32px auto;background:#ffffff;border:1px solid #e4e4e7;border-radius:12px;padding:32px}
-        .brand{font-size:14px;font-weight:600;color:#3f3f46;margin:0 0 24px}
+        .card{max-width:560px;margin:32px auto;background:#ffffff;border:1px solid #e4e4e7;border-top:4px solid {{accent_color}};border-radius:12px;padding:28px 32px 32px}
+        .brand{font-size:20px;line-height:36px;font-weight:700;letter-spacing:-0.2px;color:#18181b;margin:0 0 24px;padding:0 0 20px;border-bottom:1px solid #f4f4f5}
         h1{font-size:22px;line-height:30px;margin:0 0 16px}p{font-size:15px;line-height:24px;margin:0 0 16px}
         a{color:{{accent_color}}}
         a.button{display:inline-block;background:{{accent_color}};color:#ffffff;text-decoration:none;padding:12px 20px;border-radius:8px;font-weight:600}
         .code{font-size:28px;font-weight:700;letter-spacing:6px}.muted{color:#71717a;font-size:13px;line-height:20px}
         .footer{max-width:560px;margin:0 auto 32px;text-align:center;color:#a1a1aa;font-size:12px;line-height:18px}
         .footer a{color:#71717a}
+        .footer .brand-line{color:#52525b;font-weight:600}
         </style>
         </head>
         <body>
@@ -123,8 +124,8 @@ public static partial class EmailLayouts
         var name = WebUtility.HtmlEncode(branding.WorkspaceName);
         var accent = IsColor(branding.AccentColor) ? branding.AccentColor : DefaultAccentColor;
         var brand = branding.LogoUrl is { Length: > 0 } logo
-            ? $"<img src=\"{WebUtility.HtmlEncode(logo)}\" alt=\"{name}\" height=\"32\" style=\"height:32px;max-width:200px;display:block\">"
-            : name;
+            ? $"<img src=\"{WebUtility.HtmlEncode(logo)}\" alt=\"{name}\" height=\"40\" style=\"height:40px;max-width:220px;display:block\">"
+            : BrandMark(branding.WorkspaceName, accent);
         var support = branding.SupportEmail is { Length: > 0 } email ? WebUtility.HtmlEncode(email) : "";
         var values = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -141,6 +142,22 @@ public static partial class EmailLayouts
             ["terms_url"] = WebUtility.HtmlEncode(branding.TermsUrl ?? "")
         };
         return Slot().Replace(layout, match => values.TryGetValue(match.Groups[1].Value, out var value) ? value : string.Empty);
+    }
+
+    /// <summary>
+    /// The brand without a logo: the name's first letter on an accent square, then the name in bold. Inline styles
+    /// only, so mail clients that drop the style sheet still show it.
+    /// </summary>
+    public static string BrandMark(string workspaceName, string accentColor)
+    {
+        var name = WebUtility.HtmlEncode(workspaceName);
+        var initial = workspaceName.Trim() is { Length: > 0 } trimmed
+            ? WebUtility.HtmlEncode(char.ToUpperInvariant(trimmed[0]).ToString())
+            : "L";
+        var accent = IsColor(accentColor) ? accentColor : DefaultAccentColor;
+        return $"<span style=\"display:inline-block;width:36px;height:36px;line-height:36px;border-radius:9px;background:{accent};" +
+            "color:#ffffff;text-align:center;font-size:18px;font-weight:700;vertical-align:middle;margin-right:12px\">" +
+            $"{initial}</span><span style=\"vertical-align:middle;font-size:20px;font-weight:700;color:#18181b\">{name}</span>";
     }
 
     /// <summary>The footer lines of the plain-text version.</summary>
@@ -174,7 +191,8 @@ public static partial class EmailLayouts
                 .Append(WebUtility.HtmlEncode(privacy)).Append("</a> · <a href=\"").Append(WebUtility.HtmlEncode(termsUrl)).Append("\">")
                 .Append(WebUtility.HtmlEncode(terms)).Append("</a></p>");
         }
-        builder.Append("<p style=\"margin:0\">").Append(WebUtility.HtmlEncode(branding.WorkspaceName)).Append(" · Lumora</p>");
+        builder.Append("<p class=\"brand-line\" style=\"margin:0;color:#52525b;font-weight:600\">")
+            .Append(WebUtility.HtmlEncode(branding.WorkspaceName)).Append(" · Lumora</p>");
         return builder.ToString();
     }
 
