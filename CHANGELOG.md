@@ -1,3 +1,11 @@
+## [1.0.1](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.0.0...v1.0.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **api:** break the Application Insights logger cycle at startup ([6ba5b3b](https://github.com/TrungPQ15/lumora-core-platform/commit/6ba5b3bbb18338f5d7d0eb8bcd01a5102f6319c3)), closes [microsoft/ApplicationInsights-dotnet#3252](https://github.com/microsoft/ApplicationInsights-dotnet/issues/3252)
+* **core:** name the product's host instead of Lumora.Language ([f8a64a6](https://github.com/TrungPQ15/lumora-core-platform/commit/f8a64a62833bf8c04bd07720997490a0e1ddc3a8))
+
 # 1.0.0 (2026-12-07)
 
 
