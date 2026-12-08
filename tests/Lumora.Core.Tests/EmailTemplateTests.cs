@@ -183,21 +183,45 @@ public sealed class EmailTemplateTests
     }
 
     [Fact]
-    public void The_built_in_layout_shows_the_brand_prominently_with_or_without_a_logo()
+    public void The_built_in_layout_shows_the_brand_in_a_coloured_header_with_or_without_a_logo()
     {
         var text = new EmailTemplateText("Hi", "", "<p>Body</p>");
         var named = EmailTemplateRendering.Render(text, new Dictionary<string, string>(),
             new EmailLook(null, EmailBranding.Plain("lumora Solution") with { AccentColor = "#1f5b4b" }), "vi").Html;
-        Assert.Contains("border-top:4px solid #1f5b4b", named);
-        Assert.Contains("background:#1f5b4b;color:#ffffff", named);
+        Assert.Contains("class=\"brand\" style=\"background:#1f5b4b;color:#ffffff", named);
+        Assert.Contains("background:#ffffff;color:#1f5b4b", named);
         Assert.Contains(">L</span>", named);
-        Assert.Contains("font-size:20px;font-weight:700;color:#18181b\">lumora Solution</span>", named);
-        Assert.Contains("class=\"brand-line\"", named);
+        Assert.Contains("font-size:20px;font-weight:700;color:#ffffff\">lumora Solution</span>", named);
+        Assert.Contains("color:#1f5b4b;font-weight:700\">lumora Solution · Lumora</p>", named);
+        Assert.Contains(".code{display:inline-block;background:#e9efed", named);
+
+        var plain = EmailTemplateRendering.Render(text, new Dictionary<string, string>(), new EmailLook(null, EmailBranding.Plain("Lumora")), "vi").Html;
+        Assert.Contains("background:#1a4d39;color:#ffffff", plain);
+
+        var light = EmailTemplateRendering.Render(text, new Dictionary<string, string>(),
+            new EmailLook(null, EmailBranding.Plain("Sun") with { AccentColor = "#fde047" }), "vi").Html;
+        Assert.Contains("background:#fde047;color:#18181b", light);
+        Assert.Contains("color:#52525b;font-weight:700\">Sun · Lumora</p>", light);
 
         var withLogo = EmailTemplateRendering.Render(text, new Dictionary<string, string>(),
             new EmailLook(null, EmailBranding.Plain("Bike & Co") with { LogoUrl = "https://cdn.example.test/logo.png" }), "vi").Html;
-        Assert.Contains("<img src=\"https://cdn.example.test/logo.png\" alt=\"Bike &amp; Co\" height=\"40\"", withLogo);
+        Assert.Contains("background:#ffffff;border-radius:10px", withLogo);
+        Assert.Contains("<img src=\"https://cdn.example.test/logo.png\" alt=\"Bike &amp; Co\" height=\"36\"", withLogo);
+
+        var custom = EmailTemplateRendering.Render(text, new Dictionary<string, string>(),
+            new EmailLook("<div>{{brand}}{{body}}</div>", EmailBranding.Plain("Bike") with { AccentColor = "#1f5b4b" }), "vi").Html;
+        Assert.Contains("background:#1f5b4b;color:#ffffff;text-align:center", custom);
+        Assert.Contains("color:#18181b\">Bike</span>", custom);
+        var customHeader = EmailTemplateRendering.Render(text, new Dictionary<string, string>(),
+            new EmailLook("<div style=\"background:{{accent_color}};color:{{accent_text}}\">{{brand_on_accent}}</div><p style=\"background:{{accent_tint}}\">{{body}}</p>",
+                EmailBranding.Plain("Bike") with { AccentColor = "#1f5b4b" }), "vi").Html;
+        Assert.Contains("background:#1f5b4b;color:#ffffff\"><span", customHeader);
+        Assert.Contains("background:#e9efed", customHeader);
+
         Assert.Equal("B", System.Net.WebUtility.HtmlDecode(EmailLayouts.BrandMark("  bike", "#000000").Split('>')[1].Split('<')[0]));
-        Assert.Contains("background:#18181b", EmailLayouts.BrandMark("X", "red"));
+        Assert.Contains("background:#1a4d39", EmailLayouts.BrandMark("X", "red"));
+        Assert.Equal(EmailLayouts.DefaultAccentColor, EmailLayouts.AccentOrDefault("#18181B"));
+        Assert.Equal(EmailLayouts.DefaultAccentColor, EmailLayouts.AccentOrDefault(null));
+        Assert.Equal("#0e7490", EmailLayouts.AccentOrDefault("#0E7490"));
     }
 }

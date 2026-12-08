@@ -114,7 +114,10 @@ public sealed partial class EmailSettingsService(
         settings.FromLocalPart = settings.FromDomain is null ? null : localPart;
         settings.ReplyTo = Clean(request.ReplyTo);
         settings.ShowLogo = request.ShowLogo;
-        settings.AccentColor = Clean(request.AccentColor)?.ToLowerInvariant();
+        // The brand colour is stored as "none chosen" so that a later change of the default reaches this workspace too.
+        settings.AccentColor = Clean(request.AccentColor)?.ToLowerInvariant() is { } accent && accent != EmailLayouts.DefaultAccentColor
+            ? accent
+            : null;
         settings.SupportEmail = Clean(request.SupportEmail);
         settings.FooterText = Clean(request.FooterText);
         settings.RetentionDays = request.RetentionDays;
@@ -343,7 +346,7 @@ public sealed partial class EmailSettingsService(
         return new(settings?.FromName, settings?.FromLocalPart, settings?.FromDomain, settings?.ReplyTo, from, delivery.DefaultFrom,
             delivery.SenderDomains.Select(item => item.Domain).ToArray(), settings?.ShowLogo ?? true,
             BrandingImages.TenantLogoUrl(tenant.Id, tenant.LogoBlobName),
-            EmailLayouts.IsColor(settings?.AccentColor) ? settings!.AccentColor! : EmailLayouts.DefaultAccentColor,
+            EmailLayouts.AccentOrDefault(settings?.AccentColor),
             settings?.SupportEmail, settings?.FooterText, settings?.RetentionDays ?? EmailSettingsEntity.DefaultRetentionDays,
             settings?.MaxPerMinute ?? EmailSettingsEntity.DefaultMaxPerMinute, settings?.TestMode ?? false, settings?.TestRecipient,
             settings?.BlockUntranslated ?? false, delivery.IsConfigured, Can(Permissions.EmailTemplate.Manage), settings?.UpdatedAt);
