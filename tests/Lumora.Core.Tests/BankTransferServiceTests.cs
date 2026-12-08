@@ -112,6 +112,28 @@ public sealed class BankTransferServiceTests
     }
 
     [Fact]
+    public async Task Money_for_a_replaced_transfer_still_activates_the_plan_it_was_sent_for()
+    {
+        var fixture = new Fixture();
+        // The payer scans the first QR and pays, then starts a new transfer before the bank feed arrives.
+        var paid = (await fixture.StartAsync(SubscriptionPlan.OneMonth, "key-1")).Value!;
+        var newer = (await fixture.StartAsync(SubscriptionPlan.OneYear, "key-2")).Value!;
+        Assert.Equal(PaymentStatus.Failed, fixture.Payments.Single(payment => payment.Id == paid.PaymentId).Status);
+
+        var result = await fixture.WebhookAsync(Paid(5001, paid));
+        var underpaid = await fixture.WebhookAsync(Paid(5002, newer) with { TransferAmount = 1_000m });
+
+        Assert.Equal(BankTransferReceiptOutcome.Matched, result.Value!.Outcome);
+        var payment = fixture.Payments.Single(value => value.Id == paid.PaymentId);
+        Assert.Equal(PaymentStatus.Succeeded, payment.Status);
+        Assert.Equal("5001", payment.ProviderTransactionId);
+        Assert.Null(payment.FailureReason);
+        Assert.InRange((fixture.Subscription!.ExpiresAt - DateTime.UtcNow.AddMonths(1)).Duration(), TimeSpan.Zero,
+            TimeSpan.FromMinutes(1));
+        Assert.Equal(BankTransferReceiptOutcome.Underpaid, underpaid.Value!.Outcome);
+    }
+
+    [Fact]
     public async Task Code_is_found_in_the_memo_when_the_provider_did_not_extract_it()
     {
         var fixture = new Fixture();
