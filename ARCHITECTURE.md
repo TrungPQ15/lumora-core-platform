@@ -3,7 +3,7 @@
 Lumora Core is the shared platform of every Lumora product: identity and accounts, tenants, access
 control, billing, agents and chat, the LumoraOntology engine, files, notifications, help center and
 audit. It is a feature-first Clean Architecture library set shipped as private NuGet packages; a
-product (for example `lumora-language`) hosts it, adds its own features and owns the database
+product (for example `lumora-ads`) hosts it, adds its own features and owns the database
 migrations.
 
 ## Layers
