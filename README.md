@@ -3,7 +3,7 @@
 Private NuGet packages shared by every Lumora product: identity and accounts, tenants, access
 control, billing, agents and chat, the LumoraOntology engine (packs, objects, actions, rules,
 automations, integrations, agent functions), files, notifications, help center, audit and the
-Core background functions. A product repository (for example `lumora-language`) installs these
+Core background functions. A product repository (for example `lumora-ads`) installs these
 packages; it never contains their source.
 
 | Package | Contents |
@@ -34,7 +34,7 @@ builder.Services
     .AddLumoraCore<AppDBContext>(builder.Configuration, builder.Environment, options =>
     {
         options.ApiTitle = "Lumora Language API";
-        options.DataProtectionApplicationName = "Lumora.Language"; // never change it once released
+        options.DataProtectionApplicationName = "Lumora.Ads"; // never change it once released
     })
     .AddLumoraLanguage(); // the product's own services
 app.UseLumoraCore();
