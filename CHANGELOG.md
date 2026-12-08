@@ -1,3 +1,18 @@
+# [1.1.0](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.0.2...v1.1.0) (2026-12-08)
+
+
+### Bug Fixes
+
+* **branding:** create the public container and keep images private when it cannot be read ([4492ca1](https://github.com/TrungPQ15/lumora-core-platform/commit/4492ca1dca4722dac24ec33e5ed0588711dfbb64))
+
+
+### Features
+
+* **branding:** tenant logos and profile pictures in public storage ([c5c0ab0](https://github.com/TrungPQ15/lumora-core-platform/commit/c5c0ab00d5420c06ebb78ceeeda5a37fb9b66550))
+* **email:** colour the built-in email layout with the brand colour ([dbda3ba](https://github.com/TrungPQ15/lumora-core-platform/commit/dbda3ba88b9f30d90cafb334847e05d04b73514a)), closes [#1a4d39](https://github.com/TrungPQ15/lumora-core-platform/issues/1a4d39) [#18181b](https://github.com/TrungPQ15/lumora-core-platform/issues/18181b)
+* **email:** show the brand prominently in the built-in email layout ([2bf7330](https://github.com/TrungPQ15/lumora-core-platform/commit/2bf7330f098154c513edcdbfd15b375e90393049))
+* **files:** short-lived read links for private chat files ([29c0e8b](https://github.com/TrungPQ15/lumora-core-platform/commit/29c0e8bb42681c761d2ccb14405f7d22369393f5))
+
 ## [1.0.2](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.0.1...v1.0.2) (2026-12-08)
 
 
