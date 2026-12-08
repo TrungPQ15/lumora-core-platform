@@ -1,3 +1,10 @@
+## [1.1.1](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.1.0...v1.1.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* **billing:** a full transfer to a replaced or expired bank-transfer code still activates the plan ([2a4ab52](https://github.com/TrungPQ15/lumora-core-platform/commit/2a4ab523987e95dea4de3a3f30f4443cd1b40b35))
+
 # [1.1.0](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.0.2...v1.1.0) (2026-12-08)
 
 
