@@ -246,10 +246,12 @@ public sealed class BankTransferService(
             return Result<BankTransferWebhookResult>.Success(new(BankTransferReceiptOutcome.Matched, true));
 
         receipt.PaymentId = payment.Id;
+        // A payment closed before its money arrived (replaced by a newer transfer, cancelled or expired) is still
+        // paid by a full transfer to its code: the payer sent the money for it, often while the page was open.
+        var statusBefore = payment.Status;
         receipt.Outcome = payment.Status switch
         {
             PaymentStatus.Succeeded => BankTransferReceiptOutcome.AlreadyPaid,
-            PaymentStatus.Failed => BankTransferReceiptOutcome.PaymentClosed,
             _ when receipt.Amount < payment.Amount => BankTransferReceiptOutcome.Underpaid,
             _ => BankTransferReceiptOutcome.Matched
         };
@@ -280,12 +282,17 @@ public sealed class BankTransferService(
             else
                 subscription.ActivateOrExtend(payment.Plan, SubscriptionPlans.GetDurationInMonths(payment.Plan),
                     now.UtcDateTime, payment.Tier, PaymentMethod.BankTransfer);
-            payment.MarkPaidByTransfer(transactionId);
+            if (statusBefore == PaymentStatus.Failed)
+                payment.MarkPaidByLateTransfer(transactionId);
+            else
+                payment.MarkPaidByTransfer(transactionId);
             paymentRepository.Update(payment);
             if (payment.PromotionRedemptionId is Guid redemptionId)
                 await catalog.MarkRedeemedAsync(redemptionId, now, cancellationToken);
-            await AuditAsync(payment, PaymentAuditAction.Succeeded, PaymentStatus.Pending,
-                $"Bank transfer {transactionId} received; access activated.", correlationId, cancellationToken);
+            await AuditAsync(payment, PaymentAuditAction.Succeeded, statusBefore,
+                statusBefore == PaymentStatus.Failed
+                    ? $"Bank transfer {transactionId} received after the payment was closed; access activated."
+                    : $"Bank transfer {transactionId} received; access activated.", correlationId, cancellationToken);
         }
         else if (receipt.Outcome == BankTransferReceiptOutcome.Underpaid)
         {
