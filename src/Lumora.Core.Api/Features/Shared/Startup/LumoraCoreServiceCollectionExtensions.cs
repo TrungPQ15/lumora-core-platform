@@ -114,7 +114,7 @@ public static class LumoraCoreServiceCollectionExtensions
 
         if (!environment.IsDevelopment())
         {
-            services.AddApplicationInsightsTelemetry();
+            services.AddLumoraApplicationInsights();
         }
 
         return services;
