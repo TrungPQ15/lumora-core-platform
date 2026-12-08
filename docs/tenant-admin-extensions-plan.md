@@ -105,7 +105,7 @@ report them).
   Choosing Premium opens the checkout dialog (period, coupon, card or bank transfer); Stripe subscribers get
   "Manage billing", transfer subscribers "Extend Premium".
 - The comparison lists only what the API enforces. Core supplies its lines (agent chat, Help Center); products add
-  theirs through `LumoraProduct.billingFeatures`. Lumora Language: course lessons (Free = 1 preview lesson, Premium =
+  theirs through `LumoraProduct.billingFeatures`. Lumora Ads: course lessons (Free = 1 preview lesson, Premium =
   every lesson, enforced by `LearningAccessService`), the learning space (progress-based on both), XP and leaderboard.
 - [x] Web + tests (`billingPlans.test.mjs`)  - [x] E2E `billing-plans.mjs` 22/22, `bank-transfer.mjs` 12/12
 
@@ -121,7 +121,7 @@ scrolling row.
   Email (sender, branding and sending rules at a glance, with links to the full Email settings page and the delivery
   log), and General for product panels without an area.
 - AI: Agents (categories and function tools, agents per feature, archived agents' files).
-- The product, headed by `LumoraProduct.name` (Lumora Language: Learning = leaderboard refresh and practice settings).
+- The product, headed by `LumoraProduct.name` (Lumora Ads: Learning = leaderboard refresh and practice settings).
   Products declare areas with `LumoraProduct.settingsAreas` and put panels in them with `settingsSections[].area`
   (or `"agents"`).
 - Only the areas a role may open are listed.

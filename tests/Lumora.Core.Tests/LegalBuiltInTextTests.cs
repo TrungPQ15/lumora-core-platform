@@ -8,7 +8,7 @@ namespace Lumora.Core.Tests;
 
 /// <summary>
 /// Core's built-in Terms of Use and Privacy Policy serve every product, so they name no product's features
-/// (2026-12-06: the learning wording written for Lumora Language was removed) and use today's plan names.
+/// (2026-12-06: the learning wording written for Lumora Ads was removed) and use today's plan names.
 /// </summary>
 public sealed class LegalBuiltInTextTests
 {

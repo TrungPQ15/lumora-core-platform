@@ -8,7 +8,7 @@ public sealed class ExternalAuthOptions
 {
     public const string SectionName = "ExternalAuth";
 
-    /// <summary>Return URLs allowed besides the CORS origins, for example a mobile deep link (<c>lumoralanguage://auth/external</c>).</summary>
+    /// <summary>Return URLs allowed besides the CORS origins, for example a mobile deep link (<c>lumoraads://auth/external</c>).</summary>
     public List<string> AllowedReturnUrls { get; set; } = [];
 
     public OAuthClientOptions Google { get; set; } = new();

@@ -55,7 +55,7 @@ list is curated ("by Google", "by Canva"). "The list is customised in admin." St
   (`local/db-backups/pre-phase20-plugins-20261123003547.dump`); the product's endpoint test lists the callback as public.
 - [x] Tests: Core 858 (7 skipped; `Phase20Tests`: registration or app needed, skills-only plugins, PKCE and resource in the
   sign-in, tokens stored, refresh and dropped sign-ins, unattended runs, discovery and token exchange over fake HTTP);
-  product 869 (4 skipped), no pending model changes; web 247; AI appkit 101; `lumora-language-web` typecheck clean.
+  product 869 (4 skipped), no pending model changes; web 247; AI appkit 101; `lumora-ads-web` typecheck clean.
   Lumora's discovery ran against the live servers (metadata only): Canva, Notion, Linear, Atlassian and Figma register
   themselves; GitHub and HubSpot need an app; Microsoft Learn needs no sign-in.
 

@@ -58,8 +58,8 @@ public sealed class ExternalSignInTests
     [InlineData("https://evil.example.com/login", false)]
     [InlineData("http://user@localhost:3000/login", false)]
     [InlineData("http://localhost:3000/login#ticket=x", false)]
-    [InlineData("lumoralanguage://auth/external", true)]
-    [InlineData("lumoralanguage://auth/other", false)]
+    [InlineData("lumoraads://auth/external", true)]
+    [InlineData("lumoraads://auth/other", false)]
     [InlineData("javascript:alert(1)", false)]
     [InlineData("/login", false)]
     public void Return_urls_are_limited_to_cors_origins_and_configured_deep_links(string returnUrl, bool expected)
@@ -69,7 +69,7 @@ public sealed class ExternalSignInTests
             .Build();
         var validator = new ExternalReturnUrlValidator(configuration, Options.Create(new ExternalAuthOptions
         {
-            AllowedReturnUrls = ["lumoralanguage://auth/external"]
+            AllowedReturnUrls = ["lumoraads://auth/external"]
         }));
 
         Assert.Equal(expected, validator.IsAllowed(returnUrl));

@@ -7,7 +7,7 @@ for opt-in local diagnostics and must still exclude secrets and large payloads.
 ## Environment configuration
 
 Development must remain verbose enough for local debugging. In
-`src/Lumora.Language.Api/appsettings.Development.json`, keep `Logging:LogLevel:Default`
+`src/Lumora.Ads.Api/appsettings.Development.json`, keep `Logging:LogLevel:Default`
 at `Information` and `Lumora` at `Debug`. Set `Microsoft.AspNetCore`,
 `Microsoft.AspNetCore.Hosting`, `Microsoft.AspNetCore.Routing`,
 `Microsoft.EntityFrameworkCore.Database.Command`, and

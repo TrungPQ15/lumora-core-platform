@@ -36,7 +36,7 @@ public static class PermissionSeedExtensions
     /// Seeds a product's permissions and their default role grants next to the Core rows. Call it from
     /// the product context's <c>OnModelCreating</c> after <c>base.OnModelCreating</c>. Permission IDs are
     /// shared by Core and the product in one database: never reuse or change an ID. New product
-    /// permissions take IDs from 1000 up (Lumora Language keeps its earlier IDs).
+    /// permissions take IDs from 1000 up (Lumora Ads keeps its earlier IDs).
     /// A platform permission goes to SuperAdmin; a tenant permission to Owner and Admin. The extra roles named in the
     /// seed (for example Member) are added when their scope matches; a role of the other scope is ignored.
     /// </summary>

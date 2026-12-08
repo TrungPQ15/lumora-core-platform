@@ -87,7 +87,7 @@ public static class LumoraCoreServiceCollectionExtensions
     /// Registers Lumora Core: database, authentication, permission policies, the Core features
     /// (identity, tenants, access control, billing, agents, ontology, files, notifications, help
     /// center, audit) and their controllers. A product calls this first with its own database
-    /// context, then adds its own features (for example <c>AddLumoraLanguage()</c>).
+    /// context, then adds its own features (for example <c>AddLumoraAds()</c>).
     /// </summary>
     public static IServiceCollection AddLumoraCore<TDbContext>(
       this IServiceCollection services,
