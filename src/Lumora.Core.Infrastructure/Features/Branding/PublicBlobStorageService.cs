@@ -13,6 +13,8 @@ public sealed class PublicBlobStorageService : IPublicBlobStorageService
 {
     // Names carry a new image id on every upload, so a stored image never changes.
     private const string ImageCacheControl = "public, max-age=31536000, immutable";
+    // Asks the public address the way a browser does: no key, no storage headers, so a CDN address works too.
+    private static readonly HttpClient AnonymousReader = new() { Timeout = TimeSpan.FromSeconds(20) };
     private readonly Lazy<BlobContainerClient>? _container;
 
     public PublicBlobStorageService(IConfiguration configuration)
@@ -47,14 +49,50 @@ public sealed class PublicBlobStorageService : IPublicBlobStorageService
         await _container.Value.GetBlobClient(blobName).DeleteIfExistsAsync(cancellationToken: cancellationToken);
     }
 
+    public async Task<bool> IsPubliclyReadableAsync(string blobName, CancellationToken cancellationToken)
+    {
+        if (BrandingImages.PublicUrl(blobName) is not { } url) return false;
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Head, url);
+            using var response = await AnonymousReader.SendAsync(request, cancellationToken);
+            return response.IsSuccessStatusCode;
+        }
+        catch (HttpRequestException)
+        {
+            return false;
+        }
+        catch (TaskCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
     private async Task UploadCoreAsync(string blobName, byte[] bytes, string contentType, string cacheControl,
         CancellationToken cancellationToken)
     {
         if (_container is null) throw new InvalidOperationException("Public blob storage is not configured.");
         if (!BrandingImages.IsPublic(blobName))
             throw new ArgumentException($"Public blob names start with {BrandingImages.PublicPrefix}.", nameof(blobName));
+        var container = _container.Value;
+        try
+        {
+            await UploadOnceAsync(container, blobName, bytes, contentType, cacheControl, cancellationToken);
+        }
+        catch (RequestFailedException error) when (error.ErrorCode == BlobErrorCode.ContainerNotFound)
+        {
+            // A new storage account: the container is created with read access for single blobs only, so nobody can
+            // list it. An account that forbids anonymous access refuses this, and the error reaches the caller.
+            await container.CreateIfNotExistsAsync(PublicAccessType.Blob, cancellationToken: cancellationToken);
+            await UploadOnceAsync(container, blobName, bytes, contentType, cacheControl, cancellationToken);
+        }
+    }
+
+    private static async Task UploadOnceAsync(BlobContainerClient container, string blobName, byte[] bytes,
+        string contentType, string cacheControl, CancellationToken cancellationToken)
+    {
         await using var content = new MemoryStream(bytes, writable: false);
-        await _container.Value.GetBlobClient(blobName).UploadAsync(content, new BlobUploadOptions
+        await container.GetBlobClient(blobName).UploadAsync(content, new BlobUploadOptions
         {
             HttpHeaders = new BlobHttpHeaders { ContentType = contentType, CacheControl = cacheControl },
             Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All }

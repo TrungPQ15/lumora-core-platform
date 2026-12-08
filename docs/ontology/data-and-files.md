@@ -174,7 +174,11 @@ they are stored in the `public` container of a separate storage account
 Door in front of it). A replaced logo stays so that emails already sent still
 show it. The API uploads the default Lumora mark to
 `branding/default/lumora-logo.png` at start-up; emails of a workspace without a
-logo show it beside the name. Without the public settings, images stay in the
-private container and are served by the API as before.
+logo show it beside the name. The first upload creates the `public` container
+(blob-level read) when it is missing. If the default mark then cannot be read
+without a key (the account forbids anonymous access), the API logs
+`ReadDefaultLogo` and keeps new images private until its next start. Without the
+public settings, images stay in the private container and are served by the API
+as before.
 Containers, queues, and CORS rules are provisioned outside the application.
 No file contents are placed in Service Bus messages.
