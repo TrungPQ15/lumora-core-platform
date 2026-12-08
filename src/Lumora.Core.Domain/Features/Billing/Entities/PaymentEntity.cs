@@ -101,6 +101,21 @@ public class PaymentEntity
         MarkSucceeded();
     }
 
+    /// <summary>
+    /// Money that arrives after its transfer was replaced, cancelled or expired was still sent for this payment's
+    /// code, so it pays for it.
+    /// </summary>
+    public void MarkPaidByLateTransfer(string providerTransactionId)
+    {
+        if (Status != PaymentStatus.Failed || Method != PaymentMethod.BankTransfer)
+        {
+            return;
+        }
+
+        Status = PaymentStatus.Pending;
+        MarkPaidByTransfer(providerTransactionId);
+    }
+
     public void MarkSucceeded()
     {
         if (Status != PaymentStatus.Pending)
