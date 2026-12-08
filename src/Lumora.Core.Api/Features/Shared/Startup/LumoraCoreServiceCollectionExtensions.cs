@@ -1053,6 +1053,8 @@ public static class LumoraCoreServiceCollectionExtensions
         services.AddScoped<IAuditLogWriter, AuditLogWriter>();
         services.AddSingleton<IPrivateBlobStorageService>(
           _ => new PrivateBlobStorageService(configuration));
+        Lumora.Core.Infrastructure.Features.Branding.PublicBlobStorageService.AddPublicBranding(services, configuration);
+        services.AddHostedService<Lumora.Core.Api.Features.Branding.Services.DefaultLogoUploader>();
         services.AddQueueMessaging(configuration, environment);
         return services;
     }
