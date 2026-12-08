@@ -1,3 +1,4 @@
+using Lumora.Core.Application.Common.Constants;
 using Lumora.Core.Application.Features.Files;
 using Lumora.Core.Application.Common;
 using Lumora.Core.Application.Errors;
@@ -29,15 +30,18 @@ public interface IBrandingImageService
 }
 
 /// <summary>
-/// Tenant logos and user avatars. Each upload is a new blob with a new image id; the record moves to it and the previous
-/// blob is deleted afterwards, so an image URL (which carries the id) always shows the same bytes.
+/// Tenant logos and user avatars. Each upload is a new blob with a new image id; the record moves to it, so an image URL
+/// (which carries the id) always shows the same bytes. With public storage configured (2026-12-08) new images go to the
+/// public container and are read straight from it; a replaced logo stays there so emails already sent still show it,
+/// while a replaced picture, a removed image and any image left in the private container are deleted.
 /// </summary>
 public sealed class BrandingImageService(
     ITenantRepository tenants,
     IUserRepository users,
     IPrivateBlobStorageService storage,
     IUnitOfWork unitOfWork,
-    ILogger<BrandingImageService> logger) : IBrandingImageService
+    ILogger<BrandingImageService> logger,
+    IPublicBlobStorageService? publicStorage = null) : IBrandingImageService
 {
     public async Task<Result<string>> SetTenantLogoAsync(Guid tenantId, byte[] bytes, CancellationToken cancellationToken)
     {
@@ -47,15 +51,18 @@ public sealed class BrandingImageService(
         if (tenant is null) return Result<string>.Failure(BrandingImageErrors.NotFound);
         // 2026-12-07: no GPS position, camera or owner details in a picture anyone with its link can open.
         bytes = ImageMetadata.Strip(bytes, format!.ContentType);
-        var stored = await UploadAsync(BrandingImages.TenantLogoPath(tenantId, Guid.CreateVersion7(), format!), bytes,
-            format!, cancellationToken);
+        var imageId = Guid.CreateVersion7();
+        var stored = Public
+            ? await UploadPublicAsync(BrandingImages.PublicTenantLogoPath(tenantId, imageId, format!), bytes, format!, cancellationToken)
+            : await UploadAsync(BrandingImages.TenantLogoPath(tenantId, imageId, format!), bytes, format!, cancellationToken);
         var previous = tenant.LogoBlobName;
         tenant.LogoBlobContainer = stored.BlobContainer;
         tenant.LogoBlobName = stored.BlobName;
         tenant.UpdatedAt = DateTime.UtcNow;
         tenants.Update(tenant);
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        await DeleteQuietlyAsync(previous, cancellationToken);
+        // Emails already sent point at the previous public logo, so it stays.
+        if (!BrandingImages.IsPublic(previous)) await DeleteQuietlyAsync(previous, cancellationToken);
         return Result<string>.Success(BrandingImages.TenantLogoUrl(tenantId, stored.BlobName)!);
     }
 
@@ -88,8 +95,10 @@ public sealed class BrandingImageService(
         if (user is null) return Result<string>.Failure(BrandingImageErrors.NotFound);
         // 2026-12-07: no GPS position, camera or owner details in a picture anyone with its link can open.
         bytes = ImageMetadata.Strip(bytes, format!.ContentType);
-        var stored = await UploadAsync(BrandingImages.UserAvatarPath(userId, Guid.CreateVersion7(), format!), bytes,
-            format!, cancellationToken);
+        var imageId = Guid.CreateVersion7();
+        var stored = Public
+            ? await UploadPublicAsync(BrandingImages.PublicUserAvatarPath(userId, imageId, format!), bytes, format!, cancellationToken)
+            : await UploadAsync(BrandingImages.UserAvatarPath(userId, imageId, format!), bytes, format!, cancellationToken);
         var previous = user.AvatarBlobName;
         user.AvatarBlobContainer = stored.BlobContainer;
         user.AvatarBlobName = stored.BlobName;
@@ -121,12 +130,14 @@ public sealed class BrandingImageService(
         return await OpenAsync(user?.AvatarBlobContainer, user?.AvatarBlobName, version, cancellationToken);
     }
 
-    // The URL must name the current image: old or guessed versions are not served.
+    // The URL must name the current image: old or guessed versions are not served. Public images are read from their
+    // own address, never through the API.
     private async Task<Result<BrandingImageContent>> OpenAsync(string? container, string? blobName, string? version,
         CancellationToken cancellationToken)
     {
         var current = BrandingImages.Version(blobName);
-        if (container is null || blobName is null || current is null || !string.Equals(current, version, StringComparison.Ordinal))
+        if (container is null || blobName is null || current is null || BrandingImages.IsPublic(blobName) ||
+            !string.Equals(current, version, StringComparison.Ordinal))
             return Result<BrandingImageContent>.Failure(BrandingImageErrors.NotFound);
         var stream = await storage.DownloadAsync(container, blobName, cancellationToken);
         return Result<BrandingImageContent>.Success(new(stream, BrandingImages.ContentTypeOf(blobName), current));
@@ -146,12 +157,22 @@ public sealed class BrandingImageService(
         return await storage.UploadAsync(content, blobName, format.ContentType, cancellationToken);
     }
 
+    private bool Public => publicStorage?.IsConfigured == true && BrandingImages.PublicBaseUrl is not null;
+
+    private async Task<Lumora.Core.Application.Features.Agents.Contracts.BlobUploadResult> UploadPublicAsync(string blobName,
+        byte[] bytes, BrandingImageFormat format, CancellationToken cancellationToken)
+    {
+        await publicStorage!.UploadAsync(blobName, bytes, format.ContentType, cancellationToken);
+        return new(BlobContainerNames.Public, blobName, bytes.LongLength, null);
+    }
+
     private async Task DeleteQuietlyAsync(string? blobName, CancellationToken cancellationToken)
     {
         if (string.IsNullOrEmpty(blobName)) return;
         try
         {
-            await storage.DeleteIfExistsAsync(blobName, cancellationToken);
+            if (!BrandingImages.IsPublic(blobName)) await storage.DeleteIfExistsAsync(blobName, cancellationToken);
+            else if (publicStorage is not null) await publicStorage.DeleteIfExistsAsync(blobName, cancellationToken);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {

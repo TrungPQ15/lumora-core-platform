@@ -17,7 +17,9 @@ public sealed record EmailBranding(
     string? SupportEmail = null,
     string? FooterText = null,
     string? PrivacyUrl = null,
-    string? TermsUrl = null)
+    string? TermsUrl = null,
+    // The square image beside the name when there is no logo (the Lumora mark); the name's initial without it.
+    string? MarkUrl = null)
 {
     public static EmailBranding Plain(string workspaceName) => new(workspaceName);
 }
@@ -135,12 +137,12 @@ public static partial class EmailLayouts
         var logo = branding.LogoUrl is { Length: > 0 } url ? WebUtility.HtmlEncode(url) : null;
         var brand = logo is not null
             ? $"<img src=\"{logo}\" alt=\"{name}\" height=\"40\" style=\"height:40px;max-width:220px;display:block\">"
-            : BrandMark(branding.WorkspaceName, accent);
+            : BrandMark(branding.WorkspaceName, accent, branding.MarkUrl);
         // A logo is drawn for a light background, so on the accent colour it sits on a white tile.
         var brandOnAccent = logo is not null
             ? "<span style=\"display:inline-block;background:#ffffff;border-radius:10px;padding:8px 12px;line-height:0\">" +
               $"<img src=\"{logo}\" alt=\"{name}\" height=\"36\" style=\"height:36px;max-width:220px;display:block\"></span>"
-            : HeaderMark(branding.WorkspaceName, accent);
+            : HeaderMark(branding.WorkspaceName, accent, branding.MarkUrl);
         var support = branding.SupportEmail is { Length: > 0 } email ? WebUtility.HtmlEncode(email) : "";
         var values = new Dictionary<string, string>(StringComparer.Ordinal)
         {
@@ -166,11 +168,13 @@ public static partial class EmailLayouts
     /// The brand without a logo: the name's first letter on an accent square, then the name in bold. Inline styles
     /// only, so mail clients that drop the style sheet still show it.
     /// </summary>
-    public static string BrandMark(string workspaceName, string accentColor)
+    public static string BrandMark(string workspaceName, string accentColor, string? markUrl = null)
     {
         var name = WebUtility.HtmlEncode(workspaceName);
         var initial = Initial(workspaceName);
         var accent = IsColor(accentColor) ? accentColor : DefaultAccentColor;
+        if (Mark(markUrl) is { } mark)
+            return mark + $"<span style=\"vertical-align:middle;font-size:20px;font-weight:700;color:#18181b\">{name}</span>";
         return $"<span style=\"display:inline-block;width:36px;height:36px;line-height:36px;border-radius:9px;background:{accent};" +
             "color:#ffffff;text-align:center;font-size:18px;font-weight:700;vertical-align:middle;margin-right:12px\">" +
             $"{initial}</span><span style=\"vertical-align:middle;font-size:20px;font-weight:700;color:#18181b\">{name}</span>";
@@ -180,11 +184,13 @@ public static partial class EmailLayouts
     /// The brand in the built-in layout's coloured header: the first letter on a square in the header's text colour, then
     /// the name in that colour.
     /// </summary>
-    public static string HeaderMark(string workspaceName, string accentColor)
+    public static string HeaderMark(string workspaceName, string accentColor, string? markUrl = null)
     {
         var name = WebUtility.HtmlEncode(workspaceName);
         var accent = IsColor(accentColor) ? accentColor : DefaultAccentColor;
         var onAccent = TextOn(accent);
+        if (Mark(markUrl) is { } mark)
+            return mark + $"<span style=\"vertical-align:middle;font-size:20px;font-weight:700;color:{onAccent}\">{name}</span>";
         return $"<span style=\"display:inline-block;width:36px;height:36px;line-height:36px;border-radius:9px;background:{onAccent};" +
             $"color:{accent};text-align:center;font-size:18px;font-weight:800;vertical-align:middle;margin-right:12px\">" +
             $"{Initial(workspaceName)}</span><span style=\"vertical-align:middle;font-size:20px;font-weight:700;color:{onAccent}\">{name}</span>";
@@ -222,6 +228,13 @@ public static partial class EmailLayouts
         }
         return 0.2126 * Channel(1) + 0.7152 * Channel(3) + 0.0722 * Channel(5);
     }
+
+    // An https image only: mail apps block anything else, and the address goes into an attribute.
+    private static string? Mark(string? markUrl) =>
+        Uri.TryCreate(markUrl, UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? $"<img src=\"{WebUtility.HtmlEncode(uri.AbsoluteUri)}\" alt=\"\" width=\"36\" height=\"36\" " +
+              "style=\"display:inline-block;width:36px;height:36px;border-radius:9px;vertical-align:middle;margin-right:12px\">"
+            : null;
 
     private static string Initial(string workspaceName) =>
         workspaceName.Trim() is { Length: > 0 } trimmed ? WebUtility.HtmlEncode(char.ToUpperInvariant(trimmed[0]).ToString()) : "L";
@@ -287,7 +300,13 @@ public sealed class EmailLookResolver(IEmailSettingsRepository repository, IEmai
     public async Task<EmailLook> ResolveAsync(TenantEntity? tenant, CancellationToken cancellationToken)
     {
         var layout = (await repository.CurrentLayoutAsync(cancellationToken))?.Html;
-        if (tenant is null) return new(layout, EmailBranding.Plain("Lumora") with { PrivacyUrl = Urls(null).Privacy, TermsUrl = Urls(null).Terms });
+        if (tenant is null)
+            return new(layout, EmailBranding.Plain("Lumora") with
+            {
+                PrivacyUrl = Urls(null).Privacy,
+                TermsUrl = Urls(null).Terms,
+                MarkUrl = BrandingImages.DefaultLogoUrl
+            });
         var settings = await repository.GetSettingsAsync(tenant.Id, track: false, cancellationToken);
         var urls = Urls(tenant.PreferredLanguage);
         return new(layout, Branding(tenant, settings, delivery?.PublicApiBaseUrl) with { PrivacyUrl = urls.Privacy, TermsUrl = urls.Terms });
@@ -299,12 +318,18 @@ public sealed class EmailLookResolver(IEmailSettingsRepository repository, IEmai
 
     public static EmailBranding Branding(TenantEntity tenant, EmailSettingsEntity? settings, string? publicApiBaseUrl)
     {
-        var logoPath = settings?.ShowLogo ?? true ? BrandingImages.TenantLogoUrl(tenant.Id, tenant.LogoBlobName) : null;
-        // Mail clients need an absolute address; without a public API address the name is shown instead.
-        var logo = logoPath is not null && Uri.TryCreate(publicApiBaseUrl, UriKind.Absolute, out var origin)
-            ? new Uri(origin, logoPath).AbsoluteUri
-            : null;
+        var showLogo = settings?.ShowLogo ?? true;
+        var logoPath = showLogo ? BrandingImages.TenantLogoUrl(tenant.Id, tenant.LogoBlobName) : null;
+        // Mail clients need an absolute address: a public logo has one; an older logo is served by the API, and without
+        // a public API address the name is shown instead.
+        var logo = logoPath switch
+        {
+            null => null,
+            _ when logoPath.StartsWith("https://", StringComparison.Ordinal) => logoPath,
+            _ => Uri.TryCreate(publicApiBaseUrl, UriKind.Absolute, out var origin) ? new Uri(origin, logoPath).AbsoluteUri : null
+        };
         return new(tenant.DisplayName ?? tenant.Name, logo,
-            EmailLayouts.AccentOrDefault(settings?.AccentColor), settings?.SupportEmail, settings?.FooterText);
+            EmailLayouts.AccentOrDefault(settings?.AccentColor), settings?.SupportEmail, settings?.FooterText,
+            MarkUrl: showLogo && logo is null ? BrandingImages.DefaultLogoUrl : null);
     }
 }

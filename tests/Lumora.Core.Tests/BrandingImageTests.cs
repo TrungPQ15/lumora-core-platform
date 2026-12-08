@@ -1,6 +1,8 @@
 using Lumora.Core.Application.Features.Agents.Contracts;
 using Lumora.Core.Application.Features.Agents.Interfaces;
 using Lumora.Core.Application.Features.Branding;
+using Lumora.Core.Application.Features.EmailSettings;
+using Lumora.Core.Application.Features.EmailTemplates;
 using Lumora.Core.Domain.Entities;
 using Lumora.Core.Domain.Enums;
 using Lumora.Core.Infrastructure.Persistence;
@@ -10,6 +12,7 @@ using Xunit;
 
 namespace Lumora.Core.Tests;
 
+[Collection(PublicBranding.Name)]
 public sealed class BrandingImageTests
 {
     private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
@@ -72,6 +75,96 @@ public sealed class BrandingImageTests
         Assert.Null(tenant.LogoBlobName);
         Assert.Null(user.AvatarBlobName);
         Assert.Empty(storage.Blobs);
+    }
+
+    [Fact]
+    public async Task With_public_storage_images_are_read_from_their_public_address_and_emails_show_the_default_mark()
+    {
+        await PublicBranding.RunAsync(async () =>
+        {
+            Assert.Null(BrandingImages.PublicBaseUrl);
+            BrandingImages.UsePublicBaseUrl("http://plain.example.test/public");
+            Assert.Null(BrandingImages.PublicBaseUrl);
+            using var db = InMemoryAppDb.Create();
+            var user = new UserEntity { Email = "lan.tran@example.test" };
+            var tenant = new TenantEntity { Name = "Bike rental", Slug = $"bike-{Guid.NewGuid():N}", AccessMode = TenantAccessMode.Private };
+            db.AddRange(user, tenant);
+            await db.SaveChangesAsync();
+            var storage = new MemoryStorage();
+            var publicStorage = new MemoryPublicStorage();
+            var service = new BrandingImageService(new TenantRepository(db), new UserRepository(db, []), storage, new UnitOfWork(db),
+                NullLogger<BrandingImageService>.Instance, publicStorage);
+
+            // Before public storage: the private container and the API path.
+            var legacy = await service.SetTenantLogoAsync(tenant.Id, Png, default);
+            Assert.StartsWith("/api/tenants/", legacy.Value);
+            var legacyBlob = tenant.LogoBlobName!;
+
+            BrandingImages.UsePublicBaseUrl("https://cdn.example.test/public/");
+            Assert.Equal("https://cdn.example.test/public", BrandingImages.PublicBaseUrl);
+            var first = await service.SetTenantLogoAsync(tenant.Id, Png, default);
+            Assert.Equal(Lumora.Core.Application.Common.Constants.BlobContainerNames.Public, tenant.LogoBlobContainer);
+            Assert.StartsWith($"branding/tenants/{tenant.Id}/logo/", tenant.LogoBlobName);
+            Assert.Equal($"https://cdn.example.test/public/{tenant.LogoBlobName}", first.Value);
+            Assert.DoesNotContain(legacyBlob, storage.Blobs.Keys);
+            // Public images are never served through the API.
+            Assert.False((await service.OpenTenantLogoAsync(tenant.Id, BrandingImages.Version(tenant.LogoBlobName), default)).IsSuccess);
+            var firstBlob = tenant.LogoBlobName!;
+            var second = await service.SetTenantLogoAsync(tenant.Id, Jpeg, default);
+            // Emails already sent still show the previous logo.
+            Assert.Contains(firstBlob, publicStorage.Blobs.Keys);
+            Assert.EndsWith(".jpg", second.Value);
+
+            var look = EmailLookResolver.Branding(tenant, null, null);
+            Assert.Equal(second.Value, look.LogoUrl);
+            Assert.Null(look.MarkUrl);
+
+            var picture = await service.SetUserAvatarAsync(user.Id, Png, default);
+            await service.SetUserAvatarAsync(user.Id, Webp, default);
+            Assert.DoesNotContain(picture.Value!["https://cdn.example.test/public/".Length..], publicStorage.Blobs.Keys);
+            Assert.Equal($"https://cdn.example.test/public/{user.AvatarBlobName}", BrandingImages.UserAvatarUrl(user.Id, user.AvatarBlobName));
+            Assert.True((await service.RemoveUserAvatarAsync(user.Id, default)).IsSuccess);
+            Assert.True((await service.RemoveTenantLogoAsync(tenant.Id, default)).IsSuccess);
+            Assert.DoesNotContain(publicStorage.Blobs.Keys, name => name.StartsWith($"branding/users/{user.Id}/", StringComparison.Ordinal));
+            Assert.Equal([firstBlob], publicStorage.Blobs.Keys);
+
+            // Without a logo, emails show the Lumora mark beside the name, unless the workspace hides logos.
+            var plain = EmailLookResolver.Branding(tenant, null, null);
+            Assert.Equal("https://cdn.example.test/public/branding/default/lumora-logo.png", plain.MarkUrl);
+            var html = EmailTemplateRendering.Render(new EmailTemplateText("Hi", "", "<p>Body</p>"),
+                new Dictionary<string, string>(), new EmailLook(null, plain), "vi").Html;
+            Assert.Contains("<img src=\"https://cdn.example.test/public/branding/default/lumora-logo.png\" alt=\"\" width=\"36\"", html);
+            Assert.Contains(">Bike rental</span>", html);
+            Assert.Null(EmailLookResolver.Branding(tenant, new EmailSettingsEntity { ShowLogo = false }, null).MarkUrl);
+            Assert.DoesNotContain("<img", EmailLayouts.BrandMark("X", "#000000", "javascript:alert(1)"));
+            // The mark ships with the platform and is uploaded at start-up.
+            Assert.Equal("image/png", BrandingImages.Detect(Lumora.Core.Infrastructure.Features.Branding.PublicBlobStorageService.DefaultLogo())!.ContentType);
+        });
+    }
+
+    private sealed class MemoryPublicStorage : IPublicBlobStorageService
+    {
+        public Dictionary<string, byte[]> Blobs { get; } = [];
+        public bool IsConfigured => true;
+
+        public Task UploadAsync(string blobName, byte[] bytes, string contentType, CancellationToken cancellationToken)
+        {
+            Assert.StartsWith(BrandingImages.PublicPrefix, blobName);
+            Blobs.Add(blobName, bytes);
+            return Task.CompletedTask;
+        }
+
+        public Task UploadIfMissingAsync(string blobName, byte[] bytes, string contentType, CancellationToken cancellationToken)
+        {
+            Blobs.TryAdd(blobName, bytes);
+            return Task.CompletedTask;
+        }
+
+        public Task DeleteIfExistsAsync(string blobName, CancellationToken cancellationToken)
+        {
+            Blobs.Remove(blobName);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class MemoryStorage : IPrivateBlobStorageService

@@ -43,6 +43,8 @@ public static class LumoraCoreFunctionsServiceCollectionExtensions
         services.AddScoped<IAgentProviderBindingRepository, AgentProviderBindingRepository>();
         services.AddScoped<IFileRepository, FileRepository>();
         services.AddSingleton<IPrivateBlobStorageService>(_ => new PrivateBlobStorageService(configuration));
+        // Emails sent from the Functions app read logos from the same public address.
+        Lumora.Core.Infrastructure.Features.Branding.PublicBlobStorageService.AddPublicBranding(services, configuration);
         services.Configure<MicrosoftFoundryOptions>(configuration.GetSection(ConfigurationKeys.MicrosoftFoundrySection));
         Lumora.Core.Infrastructure.Features.Agents.Platform.PlatformServiceCollectionExtensions.AddLumoraAiPlatform(services);
         services

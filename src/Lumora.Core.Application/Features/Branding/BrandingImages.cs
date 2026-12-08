@@ -25,6 +25,38 @@ public static class BrandingImages
         return null;
     }
 
+    /// <summary>
+    /// Every blob in the public container starts with this; the name alone tells a public image from one kept in the
+    /// private container before public storage existed.
+    /// </summary>
+    public const string PublicPrefix = "branding/";
+
+    /// <summary>The Lumora mark shown in emails of a workspace without a logo.</summary>
+    public const string DefaultLogoPath = PublicPrefix + "default/lumora-logo.png";
+
+    /// <summary>Where public images are read, without a trailing slash; null until public storage is configured.</summary>
+    public static string? PublicBaseUrl { get; private set; }
+
+    /// <summary>Set once at start-up from <c>Storage:PublicBaseUrl</c> (or the public container's address).</summary>
+    public static void UsePublicBaseUrl(string? baseUrl) =>
+        PublicBaseUrl = Uri.TryCreate(baseUrl?.Trim().TrimEnd('/'), UriKind.Absolute, out var uri) && uri.Scheme == Uri.UriSchemeHttps
+            ? uri.AbsoluteUri.TrimEnd('/')
+            : null;
+
+    public static bool IsPublic(string? blobName) => blobName?.StartsWith(PublicPrefix, StringComparison.Ordinal) == true;
+
+    /// <summary>The address of a public image, or null when public storage is not configured.</summary>
+    public static string? PublicUrl(string blobName) => PublicBaseUrl is { } baseUrl ? $"{baseUrl}/{blobName}" : null;
+
+    /// <summary>The default logo's address for emails, or null when public storage is not configured.</summary>
+    public static string? DefaultLogoUrl => PublicUrl(DefaultLogoPath);
+
+    public static string PublicTenantLogoPath(Guid tenantId, Guid imageId, BrandingImageFormat format) =>
+        $"{PublicPrefix}{BlobPathSegments.TenantsSegment}/{tenantId:D}/{BlobPathSegments.LogoSegment}/{imageId:N}.{format.Extension}";
+
+    public static string PublicUserAvatarPath(Guid userId, Guid imageId, BrandingImageFormat format) =>
+        $"{PublicPrefix}{BlobPathSegments.UsersSegment}/{userId:D}/{BlobPathSegments.AvatarSegment}/{imageId:N}.{format.Extension}";
+
     public static string TenantLogoPath(Guid tenantId, Guid imageId, BrandingImageFormat format) =>
         $"{BlobPathSegments.TenantsSegment}/{tenantId:D}/{BlobPathSegments.BrandingSegment}/{BlobPathSegments.LogoSegment}/{imageId:N}.{format.Extension}";
 
@@ -43,10 +75,15 @@ public static class BrandingImages
         _ => "application/octet-stream"
     };
 
-    /// <summary>API paths that serve the images; the version changes with every upload, so they can be cached.</summary>
+    /// <summary>
+    /// Where an image is read: a public image's absolute address, or for one stored before public storage the API path
+    /// that serves it. The version changes with every upload, so both can be cached.
+    /// </summary>
     public static string? TenantLogoUrl(Guid tenantId, string? blobName) =>
-        Version(blobName) is { } version ? $"/api/tenants/{tenantId:D}/logo?v={version}" : null;
+        IsPublic(blobName) ? PublicUrl(blobName!)
+        : Version(blobName) is { } version ? $"/api/tenants/{tenantId:D}/logo?v={version}" : null;
 
     public static string? UserAvatarUrl(Guid userId, string? blobName) =>
-        Version(blobName) is { } version ? $"/api/users/{userId:D}/avatar?v={version}" : null;
+        IsPublic(blobName) ? PublicUrl(blobName!)
+        : Version(blobName) is { } version ? $"/api/users/{userId:D}/avatar?v={version}" : null;
 }
