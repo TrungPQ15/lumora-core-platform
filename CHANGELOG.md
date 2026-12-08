@@ -1,3 +1,10 @@
+## [1.0.2](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.0.1...v1.0.2) (2026-12-08)
+
+
+### Bug Fixes
+
+* **messaging:** stop only the consumer of a missing queue ([8c1064f](https://github.com/TrungPQ15/lumora-core-platform/commit/8c1064fb00952ad52dd0e484565dba4258512844))
+
 ## [1.0.1](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.0.0...v1.0.1) (2026-12-08)
 
 
