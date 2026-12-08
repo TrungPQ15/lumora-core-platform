@@ -1,0 +1,13 @@
+# 1.0.0 (2026-12-07)
+
+
+### Bug Fixes
+
+* **ci:** restore platform packages with GH_PACKAGES_TOKEN ([80b9fa4](https://github.com/TrungPQ15/lumora-core-platform/commit/80b9fa4c593f72239c91f64a0f8b939170b3db65))
+* **ci:** restore platform packages with GH_PACKAGES_TOKEN in main-pr-ci ([5aa131f](https://github.com/TrungPQ15/lumora-core-platform/commit/5aa131fafcfaf624b6fc2e491c8c9b204fa88a5d))
+* pushlish packages ([c2bd1a8](https://github.com/TrungPQ15/lumora-core-platform/commit/c2bd1a8a67fabc385e9e86704b1f7eadf167b123))
+
+
+### Features
+
+* add semantic versioning script and tests ([a6e7e37](https://github.com/TrungPQ15/lumora-core-platform/commit/a6e7e37039fe9eda7da04e73fd81a19ef6efe47b))

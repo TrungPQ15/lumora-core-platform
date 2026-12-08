@@ -1,0 +1,101 @@
+name: main-release
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  issues: write
+  pull-requests: read
+
+concurrency:
+  group: main-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release and publish NuGet packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Setup .NET SDK 11
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Check tool versions
+        run: |
+          dotnet --info
+          node --version
+          npm --version
+
+      - name: Install release tooling
+        run: npm ci
+
+      - name: Test release tooling
+        run: npm test
+
+      - name: Restore
+        run: dotnet restore ./Lumora.Core.Platform.sln
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Check formatting
+        run: dotnet format ./Lumora.Core.Platform.sln --verify-no-changes --no-restore --verbosity minimal
+
+      - name: Build
+        run: dotnet build ./Lumora.Core.Platform.sln --configuration Release --no-restore
+
+      - name: Test
+        run: dotnet test ./Lumora.Core.Platform.sln --configuration Release --no-build --no-restore --verbosity normal
+
+      - name: Validate NuGet packages
+        run: |
+          set -euo pipefail
+          for project in \
+            src/Lumora.Core.Domain/Lumora.Core.Domain.csproj \
+            src/Lumora.Core.Application/Lumora.Core.Application.csproj \
+            src/Lumora.Core.Infrastructure/Lumora.Core.Infrastructure.csproj \
+            src/Lumora.Core.Api/Lumora.Core.Api.csproj \
+            src/Lumora.Core.Functions/Lumora.Core.Functions.csproj
+          do
+            dotnet pack "$project" \
+              --configuration Release \
+              --no-build \
+              --no-restore \
+              --property:RepositoryUrl=${{ github.server_url }}/${{ github.repository }} \
+              --output artifacts/pack-check
+          done
+
+      - name: Scan for leaked secrets
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+
+      - name: Release and publish packages
+        run: npm run release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
