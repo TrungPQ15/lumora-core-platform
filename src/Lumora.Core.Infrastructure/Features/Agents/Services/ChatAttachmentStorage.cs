@@ -35,6 +35,27 @@ public sealed class ChatAttachmentStorage(IConfiguration configuration) : IChatA
         return blob.GenerateSasUri(sas).AbsoluteUri;
     }
 
+    public string CreateReadUrl(string blobName, string fileName, string contentType, DateTimeOffset expiresAt)
+    {
+        var blob = Blob(blobName);
+        if (!blob.CanGenerateSasUri)
+            throw new InvalidOperationException("Chat download signing requires a configured storage signing credential.");
+        var sas = new BlobSasBuilder
+        {
+            BlobContainerName = BlobContainerNames.Private,
+            BlobName = blobName,
+            Resource = "b",
+            Protocol = SasProtocol.Https,
+            ExpiresOn = expiresAt,
+            // The browser saves the file under its own name instead of running it on the storage origin.
+            ContentDisposition = $"attachment; filename*=UTF-8''{Uri.EscapeDataString(fileName)}",
+            ContentType = contentType,
+            CacheControl = "private, no-store"
+        };
+        sas.SetPermissions(BlobSasPermissions.Read);
+        return blob.GenerateSasUri(sas).AbsoluteUri;
+    }
+
     public async Task<ChatBlobProperties?> InspectAsync(string blobName, CancellationToken cancellationToken)
     {
         try

@@ -1625,6 +1625,9 @@ public sealed class AgentGroupTests
         public string CreateUploadUrl(string blobName, DateTimeOffset expiresAt) =>
             "https://storage.example.test/private/upload?sp=c";
 
+        public string CreateReadUrl(string blobName, string fileName, string contentType, DateTimeOffset expiresAt) =>
+            $"https://storage.example.test/private/{blobName}?sp=r&se={expiresAt:O}&rsct={Uri.EscapeDataString(contentType)}";
+
         public Task<ChatBlobProperties?> InspectAsync(string blobName, CancellationToken cancellationToken) =>
             Task.FromResult(Blobs.TryGetValue(blobName, out var blob)
                 ? new ChatBlobProperties(blob.Bytes.Length, blob.Type, ETag) : null);

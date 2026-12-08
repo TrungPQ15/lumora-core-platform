@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Features\Ontology\SystemPacks\*.ttl" />
+    <EmbeddedResource Include="Features\Branding\Resources\lumora-logo.png" LogicalName="Lumora.Branding.lumora-logo.png" />
   </ItemGroup>
 
   <ItemGroup>

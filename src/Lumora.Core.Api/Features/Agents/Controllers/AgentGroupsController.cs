@@ -184,6 +184,18 @@ public sealed class AgentGroupsController(
         return Ok(result.Value);
     }
 
+    [HttpGet(ApiRoutes.AgentGroupAttachmentLink)]
+    [EndpointSummary("A read-only link to an owned verified group chat file that expires after five minutes")]
+    public async Task<ActionResult<ChatAttachmentLink>> AttachmentLink(
+        Guid groupId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        if (await ScopeErrorAsync(cancellationToken) is { } error) return this.ToErrorResult<ChatAttachmentLink>(error);
+        var result = await attachments.LinkAsync(TenantId, UserId, groupId, attachmentId, cancellationToken);
+        if (!result.IsSuccess) return this.ToErrorResult<ChatAttachmentLink>(result.Error!);
+        Response.Headers.CacheControl = "private, no-store";
+        return Ok(result.Value);
+    }
+
     [HttpDelete(ApiRoutes.AgentGroupAttachment)]
     [EndpointSummary("Remove an owned unsent group chat file and schedule cleanup retries")]
     public async Task<IActionResult> DeleteAttachment(Guid groupId, Guid attachmentId, CancellationToken cancellationToken)
