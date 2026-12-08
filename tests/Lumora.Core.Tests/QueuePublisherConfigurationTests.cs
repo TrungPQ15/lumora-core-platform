@@ -1,3 +1,5 @@
+using Azure.Messaging.ServiceBus;
+using Lumora.Core.Api.Features.Shared.Services;
 using Lumora.Core.Application.Common.Constants;
 using Lumora.Core.Infrastructure.Features.Agents.Services;
 using Microsoft.Extensions.Configuration;
@@ -27,5 +29,21 @@ public sealed class QueuePublisherConfigurationTests
         Assert.Contains(ConfigurationKeys.ServiceBusConnectionString, error.Message);
         if (!string.IsNullOrEmpty(connectionString))
             Assert.DoesNotContain(connectionString, error.Message);
+    }
+
+    [Fact]
+    public void A_missing_or_forbidden_queue_stops_its_consumer_and_a_transient_failure_retries()
+    {
+        Assert.True(ServiceBusQueueConsumer.IsPermanentReceiveFailure(
+            new ServiceBusException("synthetic", ServiceBusFailureReason.MessagingEntityNotFound)));
+        Assert.True(ServiceBusQueueConsumer.IsPermanentReceiveFailure(
+            new ServiceBusException("synthetic", ServiceBusFailureReason.MessagingEntityDisabled)));
+        Assert.True(ServiceBusQueueConsumer.IsPermanentReceiveFailure(new UnauthorizedAccessException("synthetic")));
+
+        Assert.False(ServiceBusQueueConsumer.IsPermanentReceiveFailure(
+            new ServiceBusException("synthetic", ServiceBusFailureReason.ServiceTimeout)));
+        Assert.False(ServiceBusQueueConsumer.IsPermanentReceiveFailure(
+            new ServiceBusException("synthetic", ServiceBusFailureReason.ServiceCommunicationProblem)));
+        Assert.False(ServiceBusQueueConsumer.IsPermanentReceiveFailure(new TimeoutException("synthetic")));
     }
 }
