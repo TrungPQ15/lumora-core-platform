@@ -161,6 +161,8 @@ public class ApiRoutes
     public const string AgentChatAttachmentText = "{agentId:guid}/chat/attachments/{attachmentId:guid}/text";
     public const string AgentChatAttachmentTables = "{agentId:guid}/chat/attachments/{attachmentId:guid}/tables";
     public const string AgentChatAttachmentTable = "{agentId:guid}/chat/attachments/{attachmentId:guid}/tables/{tableId:guid}";
+    public const string AgentChatAttachmentLink = "{agentId:guid}/chat/attachments/{attachmentId:guid}/link";
+    public const string AgentChatAttachmentTableLink = "{agentId:guid}/chat/attachments/{attachmentId:guid}/tables/{tableId:guid}/link";
     public const string AgentChatAttachmentCleanup = "{agentId:guid}/chat/attachments/cleanup";
     public const string AgentKnowledgeFiles = "{agentId:guid}/knowledge-files";
     public const string AgentKnowledgeFile = "{agentId:guid}/knowledge-files/{knowledgeFileId:guid}";
@@ -180,6 +182,7 @@ public class ApiRoutes
     public const string AgentGroupMessages = "{groupId:guid}/messages";
     public const string AgentGroupAttachments = "{groupId:guid}/attachments";
     public const string AgentGroupAttachment = "{groupId:guid}/attachments/{attachmentId:guid}";
+    public const string AgentGroupAttachmentLink = "{groupId:guid}/attachments/{attachmentId:guid}/link";
     public const string AgentGroupAttachmentVerify = "{groupId:guid}/attachments/{attachmentId:guid}/verify";
     public const string AgentGroupAgentRun = "{groupId:guid}/conversations/{conversationId:guid}/agent-runs/{runId:guid}";
     public const string AgentGroupRunStop = "{groupId:guid}/conversations/{conversationId:guid}/runs/{runId:guid}/stop";

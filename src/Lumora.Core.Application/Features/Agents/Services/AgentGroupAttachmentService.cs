@@ -99,18 +99,37 @@ public sealed class AgentGroupAttachmentService(
     public async Task<Result<ChatAttachmentContent>> DownloadAsync(
         Guid tenantId, Guid userId, Guid groupId, Guid attachmentId, CancellationToken cancellationToken)
     {
+        var (item, error) = await ReadableAsync(tenantId, userId, groupId, attachmentId, cancellationToken);
+        if (item is null) return Result<ChatAttachmentContent>.Failure(error!);
+        return Result<ChatAttachmentContent>.Success(new(
+            await storage.ReadAsync(item.File.BlobName, item.File.ETag!, item.SizeBytes, cancellationToken),
+            item.FileName, item.ContentType));
+    }
+
+    public async Task<Result<ChatAttachmentLink>> LinkAsync(
+        Guid tenantId, Guid userId, Guid groupId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        var (item, error) = await ReadableAsync(tenantId, userId, groupId, attachmentId, cancellationToken);
+        if (item is null) return Result<ChatAttachmentLink>.Failure(error!);
+        if (await storage.InspectAsync(item.File.BlobName, cancellationToken) is not { } blob || blob.ETag != item.File.ETag)
+            return Result<ChatAttachmentLink>.Failure(AgentChatErrors.AttachmentNotFound);
+        return Result<ChatAttachmentLink>.Success(ChatAttachmentLinks.Create(storage, item.File.BlobName, item.FileName, item.ContentType));
+    }
+
+    // A file the user owns, uploaded and verified, in a conversation the user still has (or not yet in one).
+    private async Task<(AgentGroupAttachmentEntity? Item, AppError? Error)> ReadableAsync(
+        Guid tenantId, Guid userId, Guid groupId, Guid attachmentId, CancellationToken cancellationToken)
+    {
         if (!await attachments.GroupExistsForOwnerAsync(groupId, tenantId, userId, cancellationToken))
-            return Result<ChatAttachmentContent>.Failure(AgentGroupErrors.NotFound);
+            return (null, AgentGroupErrors.NotFound);
         var item = await attachments.GetForOwnerAsync(attachmentId, tenantId, userId, groupId, cancellationToken);
         if (item is null || item.DeletedAt is not null || item.File.ETag is null ||
             item.Status is not (AgentChatAttachmentStatus.Verified or AgentChatAttachmentStatus.Attached))
-            return Result<ChatAttachmentContent>.Failure(AgentChatErrors.AttachmentNotFound);
+            return (null, AgentChatErrors.AttachmentNotFound);
         if (item.ConversationId is Guid conversationId && await attachments.GetConversationStatusAsync(
                 conversationId, groupId, tenantId, userId, cancellationToken) is null)
-            return Result<ChatAttachmentContent>.Failure(AgentChatErrors.AttachmentNotFound);
-        return Result<ChatAttachmentContent>.Success(new(
-            await storage.ReadAsync(item.File.BlobName, item.File.ETag, item.SizeBytes, cancellationToken),
-            item.FileName, item.ContentType));
+            return (null, AgentChatErrors.AttachmentNotFound);
+        return (item, null);
     }
 
     public async Task<Result> DeleteAsync(

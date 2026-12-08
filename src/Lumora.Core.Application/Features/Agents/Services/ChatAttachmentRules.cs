@@ -11,6 +11,8 @@ public static class ChatAttachmentRules
     public const int MaxPerMessage = 5;
     public const int MaxFileNameLength = 200;
     public static readonly TimeSpan UploadLifetime = TimeSpan.FromMinutes(5);
+    // Private files are read through links that expire (2026-12-08); a page asks for a new one each time it opens a file.
+    public static readonly TimeSpan ReadLinkLifetime = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan VerifyGrace = TimeSpan.FromMinutes(10);
 
     private static readonly Dictionary<string, string[]> Extensions = new(StringComparer.Ordinal)

@@ -69,6 +69,10 @@ public interface IAgentGroupAttachmentService
     Task<Result<ChatAttachmentContent>> DownloadAsync(
         Guid tenantId, Guid userId, Guid groupId, Guid attachmentId, CancellationToken cancellationToken);
 
+    /// <summary>A short-lived read-only link to the file, with the same checks as the download.</summary>
+    Task<Result<ChatAttachmentLink>> LinkAsync(
+        Guid tenantId, Guid userId, Guid groupId, Guid attachmentId, CancellationToken cancellationToken);
+
     /// <summary>Deletes an unsent draft; files already attached to a message are removed with their conversation.</summary>
     Task<Result> DeleteAsync(
         Guid tenantId, Guid userId, Guid groupId, Guid attachmentId, CancellationToken cancellationToken);

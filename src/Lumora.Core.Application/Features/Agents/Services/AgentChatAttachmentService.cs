@@ -166,6 +166,25 @@ public sealed class AgentChatAttachmentService(
         return Result<ChatAttachmentContent>.Success(new(table.Bytes, TableFileName(item.FileName, table.Table.Name), "text/csv"));
     }
 
+    public async Task<Result<ChatAttachmentLink>> LinkAsync(
+        Guid tenantId, Guid userId, Guid agentId, Guid id, CancellationToken cancellationToken)
+    {
+        if (await ReadableAsync(tenantId, userId, agentId, id, cancellationToken) is not { } item ||
+            await storage.InspectAsync(item.File.BlobName, cancellationToken) is not { } blob || blob.ETag != item.File.ETag)
+            return Result<ChatAttachmentLink>.Failure(AgentChatErrors.AttachmentNotFound);
+        return Result<ChatAttachmentLink>.Success(ChatAttachmentLinks.Create(storage, item.File.BlobName, item.FileName, item.ContentType));
+    }
+
+    public async Task<Result<ChatAttachmentLink>> TableLinkAsync(
+        Guid tenantId, Guid userId, Guid agentId, Guid id, Guid tableId, CancellationToken cancellationToken)
+    {
+        if (await ReadableAsync(tenantId, userId, agentId, id, cancellationToken) is not { } item ||
+            (await files.ListTablesAsync(tenantId, item.FileId, cancellationToken)).FirstOrDefault(table => table.Id == tableId) is not { } found)
+            return Result<ChatAttachmentLink>.Failure(AgentChatErrors.AttachmentNotFound);
+        return Result<ChatAttachmentLink>.Success(ChatAttachmentLinks.Create(storage, found.BlobName!,
+            TableFileName(item.FileName, found.Name), "text/csv"));
+    }
+
     // "estimates_2026.xlsx" and sheet "Projects" give "estimates_2026 - Projects.csv"; characters a file name cannot
     // hold become underscores.
     public static string TableFileName(string workbookName, string sheetName)

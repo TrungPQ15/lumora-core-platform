@@ -22,6 +22,11 @@ public interface IAgentChatAttachmentService
         Guid tenantId, Guid userId, Guid agentId, Guid id, CancellationToken cancellationToken);
     Task<Result<ChatAttachmentContent>> DownloadTableAsync(
         Guid tenantId, Guid userId, Guid agentId, Guid id, Guid tableId, CancellationToken cancellationToken);
+    // Short-lived read-only links, with the same checks as the downloads.
+    Task<Result<ChatAttachmentLink>> LinkAsync(
+        Guid tenantId, Guid userId, Guid agentId, Guid id, CancellationToken cancellationToken);
+    Task<Result<ChatAttachmentLink>> TableLinkAsync(
+        Guid tenantId, Guid userId, Guid agentId, Guid id, Guid tableId, CancellationToken cancellationToken);
     Task<Result<bool>> DeleteAsync(
         Guid tenantId, Guid userId, Guid agentId, Guid id, CancellationToken cancellationToken);
     Task<Result<int>> CleanupAsync(Guid tenantId, Guid userId, Guid agentId, CancellationToken cancellationToken);

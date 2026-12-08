@@ -104,6 +104,30 @@ public sealed class AgentChatManagementController(
         return Ok(result.Value);
     }
 
+    [HttpGet(ApiRoutes.AgentChatAttachmentLink)]
+    [EndpointSummary("A read-only link to an owned verified attachment that expires after five minutes")]
+    public async Task<ActionResult<ChatAttachmentLink>> AttachmentLink(Guid agentId, Guid attachmentId, CancellationToken cancellationToken)
+    {
+        if (await ScopeErrorAsync(agentId, cancellationToken) is { } error) return this.ToErrorResult<ChatAttachmentLink>(error);
+        var result = await attachments.LinkAsync(tenant.TenantId!.Value, user.UserId!.Value, agentId, attachmentId, cancellationToken);
+        if (!result.IsSuccess) return this.ToErrorResult<ChatAttachmentLink>(result.Error!);
+        Response.Headers.CacheControl = "private, no-store";
+        return Ok(result.Value);
+    }
+
+    [HttpGet(ApiRoutes.AgentChatAttachmentTableLink)]
+    [EndpointSummary("A read-only link to one sheet of an owned workbook attachment as CSV, expiring after five minutes")]
+    public async Task<ActionResult<ChatAttachmentLink>> AttachmentTableLink(
+        Guid agentId, Guid attachmentId, Guid tableId, CancellationToken cancellationToken)
+    {
+        if (await ScopeErrorAsync(agentId, cancellationToken) is { } error) return this.ToErrorResult<ChatAttachmentLink>(error);
+        var result = await attachments.TableLinkAsync(tenant.TenantId!.Value, user.UserId!.Value, agentId, attachmentId, tableId,
+            cancellationToken);
+        if (!result.IsSuccess) return this.ToErrorResult<ChatAttachmentLink>(result.Error!);
+        Response.Headers.CacheControl = "private, no-store";
+        return Ok(result.Value);
+    }
+
     [HttpGet(ApiRoutes.AgentChatAttachmentTables)]
     [EndpointSummary("List the CSV tables derived from an owned workbook attachment (one per sheet)")]
     public async Task<ActionResult<IReadOnlyList<ChatAttachmentTableResponse>>> ListAttachmentTables(
