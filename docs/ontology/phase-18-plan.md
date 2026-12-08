@@ -105,8 +105,8 @@ Also fixed while building (found in review):
   read-only or listed tools, resolution order and skipping, setup rules and version snapshot,
   instructions, memory save, forget and limits, own memories only, opt-in and group functions;
   `AgentChatTests`: connectors sent with tokens and traced, memory listed for its owner only);
-  `Lumora.Language.Tests` 869 passed, 4 skipped, no pending model changes; `lumora-core-web` 243
-  passed (`phase18Forms`), typecheck and lint clean; AI appkit 101 passed; `lumora-language-web`
+  `Lumora.Ads.Tests` 869 passed, 4 skipped, no pending model changes; `lumora-core-web` 243
+  passed (`phase18Forms`), typecheck and lint clean; AI appkit 101 passed; `lumora-ads-web`
   typecheck clean.
 
 ## Pending verification

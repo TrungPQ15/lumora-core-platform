@@ -60,7 +60,7 @@ cau-hinh-ma-thanh-toan, tao-qr-va-form-thanh-toan) and sepay.vn/bang-gia.html, r
 - [x] Infrastructure: EF configuration, repositories, unique indexes
 - [x] Application: `BankTransferService` (start, get, cancel, webhook), options, errors, validators
 - [x] API: learner endpoints under `/api/subscriptions/bank-transfers`, anonymous SePay webhook, admin settings fields
-- [x] Product migration in `lumora-language` (`20261116164417_BillingBankTransfer`, peers told first; applied to the local database only)
+- [x] Product migration in `lumora-ads` (`20261116164417_BillingBankTransfer`, peers told first; applied to the local database only)
 - [x] Web: payment method choice on Billing, transfer dialog with QR, countdown and polling; admin switch and rate
 - [x] Tests: Core unit tests for matching, amounts, idempotency and auth (`BankTransferServiceTests`); web tests; live E2E with a simulated webhook (`dev-tools/e2e/ui-review/bank-transfer.mjs`, 11/11 on 2026-11-17)
 - [x] Reconciliation view: Pricing & promotions > Bank transfers lists every receipt (newest first, 20 per page)

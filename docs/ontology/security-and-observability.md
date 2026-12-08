@@ -33,7 +33,7 @@ action, for humans and agents alike.
 | Editor | Author and change definitions, packs, agents, and knowledge |
 | Owner | Manage the workspace, its roles, and publishing |
 
-Roles map to permission strings in `Lumora.Language.Domain.Constants.Permissions`
+Roles map to permission strings in `Lumora.Ads.Domain.Constants.Permissions`
 and are enforced by API policies plus Application resource checks, following
 the existing rules in `AGENTS.md`.
 

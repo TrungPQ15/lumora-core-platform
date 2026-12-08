@@ -1,7 +1,7 @@
 # Mobile authentication contract
 
 The web app keeps the HttpOnly-cookie contract. Native clients such as
-`lumora-language-mobile` can opt in to a token contract instead, implemented in
+`lumora-ads-mobile` can opt in to a token contract instead, implemented in
 `AuthController` without changes to the domain, persistence, or migrations.
 
 ## Opting in
@@ -23,7 +23,7 @@ running in a web page cannot switch a session to tokens it can read.
 | `POST auth/devices/current/trust` | Returns `200` with a `MobileSessionResponse` instead of `204` and cookies |
 | `POST auth/refresh`, `auth/logout`, `auth/tenant-context`, `auth/devices/current/trust` | Read the refresh token from the `X-Refresh-Token` header, never from a cookie |
 | `POST auth/signin` with 2FA enabled | Unchanged: returns the two-factor challenge |
-| `POST auth/external/exchange` | Same as `auth/signin`; the ticket comes from the `lumoralanguage://auth/external` deep link (see `external-sign-in-plan.md`) |
+| `POST auth/external/exchange` | Same as `auth/signin`; the ticket comes from the `lumoraads://auth/external` deep link (see `external-sign-in-plan.md`) |
 | Every other endpoint | Unchanged; send `Authorization: Bearer <accessToken>` |
 
 `MobileSessionResponse` contains `profile` (the existing `ProfileResponse`),
@@ -44,6 +44,6 @@ security boundary; no change was needed.
 
 ## Validation
 
-`tests/Lumora.Language.Tests/MobileAuthContractTests.cs` covers the opt-in
+`tests/Lumora.Ads.Tests/MobileAuthContractTests.cs` covers the opt-in
 rules and refresh-token sources. Live sign-in, refresh rotation and device
 revocation from a device build are still to be verified against a running API.

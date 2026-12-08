@@ -8,7 +8,7 @@ Scope:
 - Changed where needed: `lumora-core-platform`, `lumora-core-appkit` (web), `lumora-ads` and `lumora-ads-web`.
 - Searched: the error helper in `lumora-ai-appkit`, and the AI and identity platform packages (see their section
   below).
-- Searched but not changed: `lumora-language` and `lumora-language-web`, which the owner froze on 2026-12-07.
+- Searched but not changed: `lumora-ads` and `lumora-ads-web`, which the owner froze on 2026-12-07.
 
 Tests, E2E scripts and seed data were not counted, because the rule allows literals there.
 
@@ -141,7 +141,7 @@ Tests, E2E scripts and seed data were not counted, because the rule allows liter
 | `FoundryDanglingCalls` reads the call id from the provider's English error text | The provider gives no specific code for it that could be checked without a paid call. It is a format match on a third-party message, which the rule allows; it breaks if Microsoft rewords the message. |
 | Built-in plugin catalog (`AgentPluginCatalog`) | Reference data that admins pick from; they can add their own servers. |
 | SDK and AI platform releases | Publishing is the owner's step. |
-| `lumora-language`, `lumora-language-web` | Frozen by the owner. They lack the `JobRunOutputKind` migration and would need test updates. |
+| `lumora-ads`, `lumora-ads-web` | Frozen by the owner. They lack the `JobRunOutputKind` migration and would need test updates. |
 
 ## AI and identity platform packages
 
@@ -179,4 +179,4 @@ changing:
   - `release-hardening.mjs`: 5/5.
   - `department-authority.mjs`: 9/9.
   - `channels/channels-e2e.mjs`: 33/33, run again after the third pass.
-- Not checked: `lumora-language` and `lumora-language-web` (frozen).
+- Not checked: `lumora-ads` and `lumora-ads-web` (frozen).

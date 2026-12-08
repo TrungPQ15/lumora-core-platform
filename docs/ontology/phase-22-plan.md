@@ -59,7 +59,7 @@ Status: **built (2026-11-23)**; Google sign-in pending (below).
   Web: Admin › Plugin catalog page (list with ⋯ menu, dialog, configured apps), the plugin form's app picker, catalog entries
   whose app is missing cannot be added. Core 863, product 869, web 248, AI appkit 101.
 - [x] Tests: Core 862 (7 skipped; Phase 20 tests for chosen scopes, Google offline access, the settings link and the Google
-  catalog entries); product 869 (4 skipped), no pending model changes; web 248; AI appkit 101; `lumora-language-web`
+  catalog entries); product 869 (4 skipped), no pending model changes; web 248; AI appkit 101; `lumora-ads-web`
   typecheck clean.
 
 ## Pending verification

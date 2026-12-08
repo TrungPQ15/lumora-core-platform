@@ -81,7 +81,7 @@ checks pending (below).
 - [x] Tests: platform 145 (`McpTests` approval policies, requests, decisions, continuation rules); Core 852,
   7 skipped (`Phase19Tests`, `Phase19PersonalAccountTests`, the chat approval round trip in
   `AgentChatTests`); product 869, 4 skipped, no pending model changes; web 246 (`toolApproval`), typecheck
-  and lint clean; AI appkit 101; `lumora-language-web` typecheck clean.
+  and lint clean; AI appkit 101; `lumora-ads-web` typecheck clean.
 - [x] Documentation: this plan, agent-runtime, todo.
 - [x] Fix (2026-11-23, found in the first live check): Azure ends a turn with only the `mcp_approval_request`, and the
   platform treated a turn without text or function calls as an empty response (`ProviderUnavailable`). A turn with

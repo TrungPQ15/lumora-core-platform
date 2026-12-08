@@ -88,10 +88,10 @@ Agents operate on the same foundation as humans:
 
 | Repository | Owns |
 | --- | --- |
-| `lumora-language` | Ontology Language persistence, Ontology Engine, action service, agent runtime orchestration, tenant/workspace authorization, files and ingestion workflow, trace and usage persistence, REST API |
+| `lumora-ads` | Ontology Language persistence, Ontology Engine, action service, agent runtime orchestration, tenant/workspace authorization, files and ingestion workflow, trace and usage persistence, REST API |
 | `lumora-ai-platform` | Provider-neutral ports and Foundry adapters only: model turns with tool calls, streaming events, code sandbox port, file staging to providers. No tenant, permission, or ontology state |
 | `lumora-ai-appkit` | TypeScript SDK, React hooks, and reusable UI for agents, runs, traces, files, and ontology definitions |
-| `lumora-language-web` | Product apps: chat, group chat, Agent Studio, ontology builder, object views, trace viewer |
+| `lumora-ads-web` | Product apps: chat, group chat, Agent Studio, ontology builder, object views, trace viewer |
 | `lumora-ui` | Generic primitives required by those apps (markdown editor, activity timeline, code/output panels) |
 | `lumora-identity-platform` | Generic identity, permission evaluation, and current-user contracts |
 | `lumora-identity-appkit` | Session and current-principal plumbing for hosts |

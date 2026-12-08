@@ -47,7 +47,7 @@ Gap review after web search (2026-11-22, [phase-18-plan.md](phase-18-plan.md)):
   points there. Google sign-in needs the owner's Google Cloud OAuth client.
 - Built in Phase 23 ([phase-23-plan.md](phase-23-plan.md)): Sql bindings read databases live (parameterized SQL, read-only
   transaction, tenant filter, configured databases only); a draft pack from a database's tables; packs import packs;
-  `lumora_core` and `lumora_language` ship with the code; agents read up to 5 extra packs. Checked end to end (35/35).
+  `lumora_core` and `lumora_ads` ship with the code; agents read up to 5 extra packs. Checked end to end (35/35).
   Since [Phase 25](phase-25-plan.md) an agent's ontologies are equal; open there: a live model check, dropping the old
   columns.
   Later: an MCP endpoint for outside apps; production read-only logins in Key Vault.

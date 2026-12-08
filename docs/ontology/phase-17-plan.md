@@ -78,9 +78,9 @@ checks pending (below).
   grounding rules for skills-only agents, pass score and one-case runs, cache-write
   estimate and price version; `AgentGroupTests` coordinator abilities);
   `lumora-core-web` 233 tests passed (cleaning keeps starters and skills), its
-  typecheck and lint of the changed files clean; `lumora-language-web` typecheck clean.
-  `Lumora.Language.Tests` 868 passed, 4 skipped, with the new packages.
-- Migration `20261119161407_Phase17FeedbackEvalsCacheWrites` (lumora-language):
+  typecheck and lint of the changed files clean; `lumora-ads-web` typecheck clean.
+  `Lumora.Ads.Tests` 868 passed, 4 skipped, with the new packages.
+- Migration `20261119161407_Phase17FeedbackEvalsCacheWrites` (lumora-ads):
   seven added columns and one check constraint, nothing else; applied to the local
   database; peers told.
 
@@ -101,7 +101,7 @@ checks pending (below).
   case with its grading, `AiUsageRecords.EvaluationRunId`). Migration `20261120031331_EvaluationUsageRecords`, added
   after the peer session's Jobs migration so each holds only its own changes; applied locally after a
   backup (`local/db-backups/pre-evaluation-usage-20261120101338.dump`); API rebuilt and restarted;
-  `Lumora.Language.Tests` 868 passed.
+  `Lumora.Ads.Tests` 868 passed.
 - [x] Fixed (found by the user in the browser): a rating answered 200 but was not saved, because the
   API's context does not track queries by default and the repository read the answer untracked. The
   repository now asks for tracking; the feedback test runs with no-tracking as in the API.

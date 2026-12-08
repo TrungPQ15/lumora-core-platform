@@ -1,7 +1,7 @@
 # Phase 23: Ontologies read databases directly; packs inherit; agents use several packs
 
 Source: the user on 2026-11-25. They want questions like "how many users does the app have?" or "how much did orders
-total this month?" answered from the ontology, without a hand-written function per question, for Lumora Language now and
+total this month?" answered from the ontology, without a hand-written function per question, for Lumora Ads now and
 LumoraERP later. Agreed in the discussion:
 
 - The model never writes SQL. It writes a structured `objects.query` request. The engine builds the SQL from the pack's
@@ -56,7 +56,7 @@ Status: **built and checked end to end (2026-11-25)**; MCP for outside apps is l
   columns.
 - **P23-D4: System packs ship with the code.** An extension point `AddLumoraOntologyPack(apiName, model.ttl,
   mapping.r2rml.ttl)` registers a pack converted from Turtle at start. Core ships `lumora_core` (members, departments,
-  department memberships, invitations); Lumora Language ships `lumora_language` (courses, XP entries, study attempts),
+  department memberships, invitations); Lumora Ads ships `lumora_ads` (courses, XP entries, study attempts),
   which imports `lumora_core`. Each tenant gets the system packs as read-only packs (`SystemKey`), published again
   whenever the shipped content changes. Ontology managers (`CAN_MANAGE_ONTOLOGY`) see them; owners can share them like any
   pack. They cannot be edited, archived or published by hand.
@@ -91,8 +91,8 @@ Status: **built and checked end to end (2026-11-25)**; MCP for outside apps is l
   names kept apart from properties and from each other); publish probes each own Sql query with `LIMIT 0`.
 - [x] Core agents: `Agents.OntologyExtraPackIds` (at most 5, checked for access, publication and conflicts), kept in agent
   versions; the runtime combines them with the main pack.
-- [x] Product: `lumora_language` (Course global, XpEntry, StudyAttempt, linked to `lumora_core` Member) registered in
-  `AddLumoraLanguage`; migration `20261125054611_Phase23OntologyDatabases` (peer told first; backup
+- [x] Product: `lumora_ads` (Course global, XpEntry, StudyAttempt, linked to `lumora_core` Member) registered in
+  `AddLumoraAds`; migration `20261125054611_Phase23OntologyDatabases` (peer told first; backup
   `local/db-backups/pre-phase23-ontology-databases-20261125124101.dump`); local setup in `dev-tools/ontology-db`
   (`lumora_ontology_reader` with column-level `SELECT` on the app tables the packs read, the made-up bike rental database,
   user secrets `OntologyDatabases:app` Shared and `OntologyDatabases:bikes` for the Lumora tenant).
@@ -101,7 +101,7 @@ Status: **built and checked end to end (2026-11-25)**; MCP for outside apps is l
 - [x] Tests: Core 883 passed, 7 skipped (`Phase23Tests`: query check, SQL composition, shipped pack conversion,
   mappings vs the EF model, system pack sync and read-only guard, imports and conflicts, agent extra packs, live Sql reads
   through fakes, schema to draft); product 870 (`Phase23LanguageOntologyTests`: both shipped packs vs the product's EF
-  model); web 248; SDK and web typecheck and lint clean; `lumora-language-web` typecheck clean.
+  model); web 248; SDK and web typecheck and lint clean; `lumora-ads-web` typecheck clean.
 - [x] End to end (`dev-tools/e2e/phase23-live.mjs`, 35/35, one `gpt-5.6-luna` turn): shipped packs per tenant and
   read-only; Member count, group by, filter, injection attempt, computed invitation status, global courses, tenant XP sum
   and the member → XP link across the import, all equal to SQL; bikes schema with the secret column marked; a seven-table
@@ -144,7 +144,7 @@ who need it (an agent reads up to five more):
 | `lumora_ai` | AgentCategory, Agent, ChatSession (counts only), AgentRun, AiUsage (cost), KnowledgeFile, EvaluationRun |
 | `lumora_support` | SupportTicket, HelpArticle (shared rows) |
 | `lumora_operations` | EmailDelivery, Notification (per person) |
-| `lumora_language` Lumora learning | Course, Level, Unit, Lesson, Workbook, GrammarTopic, Exercise (shared catalog); LearningProgress, StudyPath, StudyLesson, StudyAttempt, PlacementAttempt, ReadingListeningLesson, ReadingListeningAttempt, IntegratedLevel, IntegratedUnit, IntegratedAttempt, SpeakingAttempt, WritingAttempt, XpEntry, XpStreak |
+| `lumora_ads` Lumora learning | Course, Level, Unit, Lesson, Workbook, GrammarTopic, Exercise (shared catalog); LearningProgress, StudyPath, StudyLesson, StudyAttempt, PlacementAttempt, ReadingListeningLesson, ReadingListeningAttempt, IntegratedLevel, IntegratedUnit, IntegratedAttempt, SpeakingAttempt, WritingAttempt, XpEntry, XpStreak |
 
 - Never mapped: password hashes, tokens and codes, two-factor data, chat and ticket message contents, agent instructions,
   exercise answers, submitted writing, memories, audit logs. A Core test fails if a mapping reads one of them.

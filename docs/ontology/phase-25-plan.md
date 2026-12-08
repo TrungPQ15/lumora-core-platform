@@ -34,7 +34,7 @@ Status: **built and checked (2026-11-28)**: unit suites, a browser check and a l
 ## Data
 
 - New table `AgentOntologyPacks`; new column `AgentRuns.OntologyPackVersionIds`. Each product adds a migration that
-  also copies the old data (`lumora-language`: `20261128092122_AgentOntologyPacks`). Its `Down` writes the old columns
+  also copies the old data (`lumora-ads`: `20261128092122_AgentOntologyPacks`). Its `Down` writes the old columns
   again for agents changed since; the old shape keeps no pinned version or actions for extra ontologies.
 
 ## Tasks
@@ -43,7 +43,7 @@ Status: **built and checked (2026-11-28)**: unit suites, a browser check and a l
   run trace, agent versions, check endpoint; tests.
 - [x] SDK: schemas, `agents.checkOntologies`; tests.
 - [x] Web: one card list with version and actions per card, conflict and truncation notices, five locales.
-- [x] `lumora-language`: migration (rehearsed up and down on a copy of the local database), applied locally.
+- [x] `lumora-ads`: migration (rehearsed up and down on a copy of the local database), applied locally.
 - [x] Browser check on localhost (desktop and phone widths): choose, pin, save, reload, remove.
 - [x] Live check with `gpt-5.6-luna` (2 turns, about 18,000 input and 300 output tokens) on seven ontologies, the six
       Lumora packs and a made-up bike fault pack chosen last: all fit whole; counts across two ontologies were right;
@@ -57,7 +57,7 @@ Status: **built and checked (2026-11-28)**: unit suites, a browser check and a l
 - `objects.query` told the model "No X objects match" under a total read live from a database, and the model made up
   `[S1]` labels for totals. A total no longer says so, and a result without objects says it has no labels. Checked
   with one live `gpt-5.6-luna` turn (about 2,200 input tokens).
-- `lumora-language-web` production build failed on `/`: the start page's store reads random values while rendering and
+- `lumora-ads-web` production build failed on `/`: the start page's store reads random values while rendering and
   had no Suspense boundary. Core exports `StartSplash` as its fallback; the build passes (52 pages).
 - The action list on a card came from the latest published version even when an older one was pinned. It now lists the
   chosen version's actions and drops allowed names that version does not have.

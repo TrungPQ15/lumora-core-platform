@@ -22,7 +22,7 @@ and citations are still there. Chats without tools behave exactly as today.
 
 - Tool-calling model turns in `lumora-ai-platform`.
 - Agent run loop with limits, cancellation, and persisted trace (`AgentRuns`,
-  `AgentRunSteps`) in `lumora-language`.
+  `AgentRunSteps`) in `lumora-ads`.
 - Function registry with one real function: `knowledge.search`.
 - Reasoning summaries for deployments that support them.
 - New SSE events, history fields, and a run detail endpoint.
@@ -72,9 +72,9 @@ Task IDs are stable; reference them in the evidence log.
 
 - [x] **P0.1** Record baseline results:
   `dotnet build` and `dotnet test` for `lumora-ai-platform` and
-  `lumora-language`; `yarn typecheck`, `yarn test`, `yarn build` for
+  `lumora-ads`; `yarn typecheck`, `yarn test`, `yarn build` for
   `lumora-ai-appkit`; `yarn lint`, `yarn typecheck`, `yarn test`,
-  `yarn build` for `lumora-language-web`. Record counts and existing failures
+  `yarn build` for `lumora-ads-web`. Record counts and existing failures
   so later regressions are distinguishable.
 - [x] **P0.2** Identify the local PostgreSQL database and the running API and
   web processes (ports, PIDs) from configuration and the process list.
@@ -137,10 +137,10 @@ Foundry configuration. Record each result in the evidence log.
   testable internal mapper.
 - [x] **P1.7** Update `docs/lumora-ontology.md` current state.
 
-Validation: platform `dotnet build` and `dotnet test`; `lumora-language`
+Validation: platform `dotnet build` and `dotnet test`; `lumora-ads`
 build still passes against the changed contracts.
 
-### P2 Run persistence (`lumora-language`)
+### P2 Run persistence (`lumora-ads`)
 
 - [x] **P2.1** Domain (`Features/Agents`):
   - `AgentRunEntity`: `Id`, `TenantId`, `SessionId`, `UserMessageId`,
@@ -285,7 +285,7 @@ used by both the JSON and SSE paths.
 - [x] **P6.6** Build, then refresh the web's local `file:` package through
   the established workflow.
 
-### P7 Web (`lumora-language-web`)
+### P7 Web (`lumora-ads-web`)
 
 - [x] **P7.1** `agentChatPage`: handle new events explicitly; ~~stop treating
   every non-delta event as completion~~ (done early, see evidence log); render `AgentActivity` above the
@@ -365,11 +365,11 @@ paste secrets, prompts, or chat content.
 | Date | Task | Evidence |
 | --- | --- | --- |
 | 2026-11-09 | P0.1 | Platform: build 0 warnings; tests 58/58 (Ingestion 22, Foundry 36). Backend: build 1 warning; tests 1176 passed, 5 failed, 4 skipped. Pre-existing failures: `PublicTenantSignupTests.Signup_commits_only_after_membership_and_verification_succeed` (4 scenarios) and `LoggingConfigurationTests.Environment_logging_preserves_diagnostic_thresholds(Development)`; unrelated to agents. AI AppKit 51/51; web 442/446 (see baseline note) |
-| 2026-11-09 | P0.2 | Local DB `lumora-language-db-dev` on PostgreSQL 18 (Homebrew), `localhost:5432`. The service was down: stale `postmaster.pid` pointing at PID 1043 (now `audioaccessoryd`) after a reboot; no postgres process was running. Removed the stale lock and restarted the service; recovery completed. 7 of 7 migrations applied (latest `20261106031232_AddIntegratedWritingAndWholeExamTimer`). 5 chat sessions, 0 knowledge files. API (5091) and web (3000) not running |
-| 2026-11-09 | P0.3 | Backup `/Users/trungpq15/Workspace/local/db-backups/lumora-language-db-dev-pre-agent-runs-20261109161417.dump` (14 MB, custom format, 70 table-data entries). Restore with `pg_restore` |
+| 2026-11-09 | P0.2 | Local DB `lumora-ads-db` on PostgreSQL 18 (Homebrew), `localhost:5432`. The service was down: stale `postmaster.pid` pointing at PID 1043 (now `audioaccessoryd`) after a reboot; no postgres process was running. Removed the stale lock and restarted the service; recovery completed. 7 of 7 migrations applied (latest `20261106031232_AddIntegratedWritingAndWholeExamTimer`). 5 chat sessions, 0 knowledge files. API (5091) and web (3000) not running |
+| 2026-11-09 | P0.3 | Backup `/Users/trungpq15/Workspace/local/db-backups/lumora-ads-db-pre-agent-runs-20261109161417.dump` (14 MB, custom format, 70 table-data entries). Restore with `pg_restore` |
 | 2026-11-09 | S1–S4 | Harness in the session scratchpad (outside repositories), Azure CLI credential, 4 model calls. S1 `gpt-4.1-mini`: turn 1 returned 1 function call and no text (usage 77/23); turn 2 sent only `function_call_output` in the same project conversation and returned a cited answer (`[S1]`, usage 143/47). S4: 2 parallel function calls in one response. S2 `gpt-5-mini`: 97 reasoning-summary deltas (usage 33/191). S3: temporary vector store with one text file; `SearchVectorStoreAsync` returned HTTP 200 with `file_id, filename, score, attributes, content[{type,text}]`; temporary file and store deleted |
-| 2026-11-09 | P1.1–P1.7 | Contracts: `FoundryChatRequest` (+`Tools`, `ToolResults`, `IncludeReasoningSummary`), `AiChatStreamEvent` (+`ReasoningText`, `ToolCalls`), `AiToolNames`, `IFoundryFileSearchClient.SearchAsync`; unused `IToolExecutor` removed. Runtime mapping moved into testable `FoundryResponseStreamState`. Fakes `ScriptedChatRuntime`, `FakeFileSearchClient`. New `ToolCallingTests` (22 cases). Platform build 0 warnings; tests 80/80 (Foundry 36→58). Consumer `lumora-language` build OK; tests unchanged at 1176 passed / 5 pre-existing failures |
-| 2026-11-09 | P2.1–P2.4 | Entities `AgentRunEntity`, `AgentRunStepEntity`, enums, `IAgentRunRepository`/`AgentRunRepository` (owner-scoped reads), configurations with tenant-composite FKs, check constraints and indexes; query filters on runs and steps; session delete and delete-all mark runs deleted. Migration `20261109092934_AddAgentRuns` (Up: 2 `CreateTable`, 7 `CreateIndex`; Down also has the usual Tenants seed `UpdateData` noise seen in earlier migrations) applied to `lumora-language-db-dev` after backup P0.3; schema verified with `psql`; existing 5 sessions intact. `AgentRunTests` 4/4. Backend tests 1180 passed / 5 pre-existing failures |
+| 2026-11-09 | P1.1–P1.7 | Contracts: `FoundryChatRequest` (+`Tools`, `ToolResults`, `IncludeReasoningSummary`), `AiChatStreamEvent` (+`ReasoningText`, `ToolCalls`), `AiToolNames`, `IFoundryFileSearchClient.SearchAsync`; unused `IToolExecutor` removed. Runtime mapping moved into testable `FoundryResponseStreamState`. Fakes `ScriptedChatRuntime`, `FakeFileSearchClient`. New `ToolCallingTests` (22 cases). Platform build 0 warnings; tests 80/80 (Foundry 36→58). Consumer `lumora-ads` build OK; tests unchanged at 1176 passed / 5 pre-existing failures |
+| 2026-11-09 | P2.1–P2.4 | Entities `AgentRunEntity`, `AgentRunStepEntity`, enums, `IAgentRunRepository`/`AgentRunRepository` (owner-scoped reads), configurations with tenant-composite FKs, check constraints and indexes; query filters on runs and steps; session delete and delete-all mark runs deleted. Migration `20261109092934_AddAgentRuns` (Up: 2 `CreateTable`, 7 `CreateIndex`; Down also has the usual Tenants seed `UpdateData` noise seen in earlier migrations) applied to `lumora-ads-db` after backup P0.3; schema verified with `psql`; existing 5 sessions intact. `AgentRunTests` 4/4. Backend tests 1180 passed / 5 pre-existing failures |
 | 2026-11-09 | P3.1–P3.5, P4.1 | `Features/Ontology/Functions`: contracts, `OntologyCitationScope` (run-wide `S1…Sn`, a repeated passage keeps its marker), `OntologyArgumentValidator` (schema subset), `OntologyFunctionRegistry` (tool-name mapping and collision check, validation, timeout vs caller cancellation, exceptions become failures without logging arguments), `KnowledgeSearchFunction` (own vector store only; foreign or unknown provider files dropped; duplicate provider IDs resolve to the newest file; bounded passages and quotes). App port `IKnowledgeSearchService` with Foundry adapter. `AgentRuntimeOptions` bound to `AgentRuntime` with data-annotation validation on start. Shared `InMemoryAppDb` test helper. `OntologyFunctionTests` 22/22. Backend tests 1202 passed / 5 pre-existing failures |
 | 2026-11-09 | P4.2–P4.7, P5.1, P5.4 | `Features/Agents/Runtime`: `AgentRunLoop` (model and tool loop, no persistence; sequential calls in provider order; unknown, unoffered and invalid calls answered to the model; model-call limit; usage unknown until a call completes and once any call lacks usage), `AgentRunRecorder` (bounded trace entities; open steps closed on stop), `AgentRunInstructions` (author policy unchanged plus a runtime section; `Policy-Version` from the first line), `AgentRunMapper`. `AgentChatCommandService` rewritten around them: SSE saves incrementally and marks unfinished runs `Cancelled`/`Failed` in `finally`; JSON persists only on success. Agents with knowledge get `knowledge_search` instead of hosted File Search (D4); reasoning summaries only for catalog rows with `supportsReasoningSummary` (D3). Controller emits `reasoning`, `tool_call.started`, `tool_call.completed`; `start` adds `runId`; `complete` adds `runId`, `thinkingMs`, `citations` (event names in `AgentChatStreamEventNames`). Existing tests updated only where D4 intentionally changed the request (no vector store, one tool, runtime section). `AgentRuntimeTests` 13/13. Backend tests 1215 passed / 5 pre-existing failures |
 | 2026-11-09 | P5.2, P5.3, P5.5 | Message history adds `run` (id, status, thinkingMs, compact steps) and `citations` to assistant messages. `GET /api/agents/{agentId}/chat/sessions/{sessionId}/runs/{runId}` (`ApiRoutes.AgentChatRun`, `Agent.Chat` policy, active membership, agent chat access, owner-scoped repository; other users get 404). HTTP tests: documented SSE event names, `LumoraOntology` label, string statuses, citations and `thinkingMs`; run detail 401/403 (no permission)/403 (not a member)/404/200 with string enums. Runtime test: history and detail after reload, another user's request is not found. Backend tests 1222 passed / 5 pre-existing failures |

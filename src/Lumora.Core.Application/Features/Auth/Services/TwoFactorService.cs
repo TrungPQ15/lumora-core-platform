@@ -21,7 +21,7 @@ public sealed class TwoFactorService(
     private static readonly TimeSpan ChallengeLifetime = TimeSpan.FromMinutes(5);
     private const int MaximumVerificationAttempts = 5;
     private const int AllowedTimeStepDrift = 1;
-    private const string Issuer = "Lumora Language";
+    private const string Issuer = "Lumora Ads";
 
     public async Task<Result<TwoFactorStatusResponse>> GetStatusAsync(
         Guid userId,
