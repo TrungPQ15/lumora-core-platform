@@ -116,7 +116,7 @@ uses them); conversations, runs and the agent remain.
 Existing: an upload creates the agent's Foundry vector store on first use,
 stores the blob, persists `AgentKnowledgeFile` and `IngestionJob`, and
 publishes an `AiAgentFileIngestMessage` with identifiers only. The
-`Lumora.Language.AI.Functions` worker indexes the file in Foundry File Search.
+`Lumora.Ads.AI.Functions` worker indexes the file in Foundry File Search.
 Verify the worker's exact stages against source before documenting them as
 complete.
 

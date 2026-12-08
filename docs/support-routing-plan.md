@@ -21,7 +21,7 @@ who may handle support are told, and that a request can be given to a person or 
 
 ## Tasks
 
-- [x] **P1** Domain and persistence: `SupportTickets.AssigneeUserId/AssigneeDepartmentId/AssignedAt/AssignedByUserId`, table `SupportRoutingRules`; migration `SupportRouting` in lumora-language (backup taken first).
+- [x] **P1** Domain and persistence: `SupportTickets.AssigneeUserId/AssigneeDepartmentId/AssignedAt/AssignedByUserId`, table `SupportRoutingRules`; migration `SupportRouting` in lumora-ads (backup taken first).
 - [x] **P2** Recipients (handlers by permission, department members), notifier (bell + email), routing on create, notify on requester reply, assign API with audit, queue filter and counts, attention count, routing rules API.
 - [x] **P3** Web: owner picker in the request details, queue filters and owner column, menu badge (also on a folded menu group), Settings > Platform > Help & support routing rules, notification texts, template names, 5 languages.
 - [x] **P4** Tests (Core `HelpCenterTests`: routing, assignment, filters, recipients), E2E `dev-tools/e2e/ui-review/support-routing.mjs` (21 checks), docs.

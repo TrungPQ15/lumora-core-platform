@@ -91,7 +91,7 @@ deactivate it instead. Percent and code are immutable after creation.
   work (4 `PublicTenantSignupTests` after an Auth change elsewhere, 1 existing
   Development logging-threshold test). Billing/permission subset: 47 passed.
 - Migration `20261110063122_AddBillingCatalogAndPromotions` applied to the local
-  `lumora-language-db-dev` after a `pg_dump` backup; additive only.
+  `lumora-ads-db` after a `pg_dump` backup; additive only.
 - Live API: `GET /api/public/pricing` returns seeded prices; a temporary
   15% six-month campaign showed 300 → 255 and was deleted; protected billing
   and admin routes return 401 anonymously.

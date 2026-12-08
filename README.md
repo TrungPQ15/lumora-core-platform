@@ -33,10 +33,10 @@ their `nuget.config`. Releases to private GitHub Packages are automated from `ma
 builder.Services
     .AddLumoraCore<AppDBContext>(builder.Configuration, builder.Environment, options =>
     {
-        options.ApiTitle = "Lumora Language API";
+        options.ApiTitle = "Lumora Ads API";
         options.DataProtectionApplicationName = "Lumora.Ads"; // never change it once released
     })
-    .AddLumoraLanguage(); // the product's own services
+    .AddLumoraAds(); // the product's own services
 app.UseLumoraCore();
 ```
 

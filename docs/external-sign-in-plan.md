@@ -52,7 +52,7 @@ in committed `appsettings` files.
 
 ```json
 "ExternalAuth": {
-  "AllowedReturnUrls": ["lumoralanguage://auth/external"],
+  "AllowedReturnUrls": ["lumoraads://auth/external"],
   "Google": { "ClientId": "", "ClientSecret": "" },
   "Facebook": { "AppId": "", "AppSecret": "" },
   "Microsoft": { "ClientId": "", "ClientSecret": "", "TenantId": "common" }
@@ -73,7 +73,7 @@ on Azure they come from Key Vault (loaded when `KeyVault:Uri` is set), where `--
 Each environment also needs its web origin in `Cors:AllowedOrigins`, since return URLs are limited
 to those origins.
 
-Step-by-step provider setup (where to find each ID and secret): [`lumora-language/docs/external-sign-in-setup.md`](../../lumora-language/docs/external-sign-in-setup.md).
+Step-by-step provider setup (where to find each ID and secret): [`lumora-ads/docs/external-sign-in-setup.md`](../../lumora-ads/docs/external-sign-in-setup.md).
 
 Redirect URI to register at each provider: `{api origin}/api/auth/external/callback/{provider}`
 (`google`, `facebook`, `microsoft`).
@@ -91,11 +91,11 @@ Every product must add a migration after updating the Core packages.
   Google's endpoints answered in-process, cancellation, provider listing)
 - [x] Web: provider buttons on sign-in and register start the flow; ticket exchange, 2FA, trust device, verify email
 - [x] Web: Settings → Security → linked accounts (link, unlink)
-- [x] Mobile: provider buttons via the system browser and the `lumoralanguage://auth/external` deep link
+- [x] Mobile: provider buttons via the system browser and the `lumoraads://auth/external` deep link
   (typecheck, lint, Jest; not yet run on a device)
-- [x] Product migration in `lumora-language`: the indexes went into `20261118070453_RemoveWorkspaces`
+- [x] Product migration in `lumora-ads`: the indexes went into `20261118070453_RemoveWorkspaces`
   (generated from a Core pack that already held them) and are applied to the local database
-- [x] Pack Core and the web kit; `lumora-language` tests (868 pass) and `lumora-language-web`
+- [x] Pack Core and the web kit; `lumora-ads` tests (868 pass) and `lumora-ads-web`
   typecheck and tests (316 pass); local API on :5091 restarted
 - [ ] Live check against real provider apps (needs the owner's client IDs and secrets)
 

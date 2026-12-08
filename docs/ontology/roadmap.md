@@ -20,7 +20,7 @@ items: [phase-1-plan.md](phase-1-plan.md). Phase 1 uses the real
 
 - `lumora-ai-platform`: model turn contracts with tool definitions, tool calls,
   tool results, and reasoning summaries in the stream.
-- `lumora-language`: run loop with step, time, and output limits; `Run` and
+- `lumora-ads`: run loop with step, time, and output limits; `Run` and
   `RunStep` persistence; SSE `reasoning`, `tool_call.*` events; cancellation.
 - Web and AI AppKit: Activity panel ("Thought for N seconds", collapsible
   steps with details), markdown instructions editor with preview and

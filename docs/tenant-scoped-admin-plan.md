@@ -68,7 +68,7 @@ today's behaviour with no data copied, and a new override changes only that tena
 
 ## Steps (to tick when built and validated)
 
-Backend (`lumora-core-platform`, migration in `lumora-language`):
+Backend (`lumora-core-platform`, migration in `lumora-ads`):
 
 - [x] B1 Billing settings per tenant with default fallback; resolver used by every billing read
 - [x] B2 Subscriptions per (account, tenant); entitlement and chat limits by current tenant (usage windows stay per

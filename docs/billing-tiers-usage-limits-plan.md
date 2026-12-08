@@ -33,7 +33,7 @@ Started 2026-11-18. Tick an item only after it is implemented and validated. Bui
   hand, for example after a cash payment. A reason is required, and every grant is audited and
   recorded in the payment history.
 - Business tenants follow the same rules for now. Their own plan comes later.
-- The full flow is authorized end to end, including the `lumora-language` migration and applying
+- The full flow is authorized end to end, including the `lumora-ads` migration and applying
   it to the local database after a backup.
 
 ## Design
@@ -105,7 +105,7 @@ unprofitable Max or Ultra setting is visible before saving.
   priced with the **voice agent's own prices** (text input, cached input, text output, audio input, audio output; set in
   *Agents › Configure voice agent*, stored on the voice binding). The model behind a voice agent is chosen in the
   provider's voice agent, so its prices are not on a model deployment (changed 2026-11-27; the first version put audio
-  prices on model deployments). Lumora Language's writing grading (`language.writing`), speaking topics and speaking grading record
+  prices on model deployments). Lumora Ads' writing grading (`language.writing`), speaking topics and speaking grading record
   their text calls the same way, and so does Core's AI content translation (`contentTranslation`, added 2026-11-28 by
   another session). A voice call or exam is refused at the start when the allowance is used up; when a
   response uses it up mid-call, that response plays to the end and the call ends with a notice (an agent voice chat
@@ -158,7 +158,7 @@ Older clients keep working: `plan` stays, and `tier` defaults to Pro.
 
 ### Database
 
-Changing these entities changes every product's database. `lumora-language` needs one migration
+Changing these entities changes every product's database. `lumora-ads` needs one migration
 after it updates the Core packages: `Subscriptions` columns, `BillingTierSettings`,
 `UsageWindows`, the user's time zone, promotion tiers and the tax settings. It is additive, and
 existing subscribers become Pro. Back up with `pg_dump` first and tell the other sessions before
@@ -176,7 +176,7 @@ running it.
 - [x] Manual grant: permission 91, service, validator, payment + payment audit + admin audit, subscriber list
       and history
 - [x] Unit tests (pricing, windows, enforcement, upgrade and downgrade, synchronization, grants)
-- [x] Migration `20261118091735_BillingTiersAndUsageLimits` in `lumora-language`, applied locally after a backup
+- [x] Migration `20261118091735_BillingTiersAndUsageLimits` in `lumora-ads`, applied locally after a backup
 - [x] Web: billing page per state (Free cards + comparison; paid plan card, usage, other plans), plan change dialog
 - [x] Web: chat usage notice and limit-reached state (direct and group chat)
 - [x] Web: admin plans panel (tiers, periods, limits, tax, cost check) and Subscribers tab with manual grant
@@ -219,8 +219,8 @@ running it.
 
 - Core: 906 passed, 7 skipped (new tests: Free windows at 0.1× Pro, upgrade from Free keeps the windows,
   admin multipliers, settings validator).
-  Product (`lumora-language`): 865 passed, 4 skipped.
-- Web (`lumora-core-appkit`): typecheck, lint, 253 tests. Product web (`lumora-language-web`): typecheck, lint, 314 tests.
+  Product (`lumora-ads`): 865 passed, 4 skipped.
+- Web (`lumora-core-appkit`): typecheck, lint, 253 tests. Product web (`lumora-ads-web`): typecheck, lint, 314 tests.
 - Migration `20261127023409_UniformUsageAllowances` applied locally after `pg_dump`
   (`local/db-backups/pre-uniform-usage-allowances-20261127-093459.dump`). Generated `UpdateData` calls were removed
   so the admin's Max/Ultra multipliers are kept (int → numeric cast) and Free starts at 0.10; Down restores the
@@ -234,10 +234,10 @@ running it.
 ## Validation (2026-11-18)
 
 - Core: solution build clean; full suite 744 passed, 7 skipped (billing, usage, grant and Stripe-change tests
-  included). Product (`lumora-language`): 868 passed, 4 skipped, after the usage endpoints got `CAN_VIEW_BILLING`.
-- Web (`lumora-core-appkit`): typecheck, lint, 216 tests pass. Product web (`lumora-language-web`): typecheck,
+  included). Product (`lumora-ads`): 868 passed, 4 skipped, after the usage endpoints got `CAN_VIEW_BILLING`.
+- Web (`lumora-core-appkit`): typecheck, lint, 216 tests pass. Product web (`lumora-ads-web`): typecheck,
   lint, 316 tests pass.
-- Migration applied to `lumora-language-db-dev` after `pg_dump` (`local/db-backups/pre-billing-tiers-*.dump`);
+- Migration applied to `lumora-ads-db` after `pg_dump` (`local/db-backups/pre-billing-tiers-*.dump`);
   existing subscriptions and payments are Pro.
 - Live E2E 26/26: Free layout and prices (Black-Friday campaign shown), a used-up Free day refused with 429
   before any model call and not counted twice, paid layout with session/week usage, upgrade preview by transfer,

@@ -55,7 +55,7 @@ department changes cannot grant more than the caller holds (`IAuthorityGuard`); 
    which survives restarts and is shared by instances of one app. Deleting or re-creating the app, or using deployment
    slots, loses them: connected plugin sign-ins must then be done again.
 7. **Schema**: regenerate the idempotent schema script (`dev-tools/prod/lumora-prod-schema.sql`) after the last
-   migration of the product you deploy, and run it before the new code starts. Lumora Language has a migration that
+   migration of the product you deploy, and run it before the new code starts. Lumora Ads has a migration that
    is not applied locally yet (`20261206163707_CardPaymentsSetting`).
 8. **Messaging channels** (see [agent-channels.md](agent-channels.md)):
    - Create the Service Bus queue `channel-replies`.
@@ -73,4 +73,4 @@ department changes cannot grant more than the caller holds (`IAuthorityGuard`); 
 - Content Security Policy for the web apps (needs a nonce setup for Next.js inline scripts; the headers above are in
   place).
 - The account lock across several API instances (it is per instance; a shared store would be needed when scaling out).
-- Mobile (`lumora-language-mobile`) and the landing site beyond its existing headers.
+- Mobile (`lumora-ads-mobile`) and the landing site beyond its existing headers.

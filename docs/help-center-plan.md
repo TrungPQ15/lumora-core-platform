@@ -83,4 +83,4 @@ publish an article (Japanese, Chinese and Korean fall back to English).
 ## Pending verification
 
 - Signed-in browser check of `/help`, `/help/requests/[id]`, `/admin/help`.
-- Help Center on mobile is built by the mobile session (lumora-language-mobile).
+- Help Center on mobile is built by the mobile session (lumora-ads-mobile).
