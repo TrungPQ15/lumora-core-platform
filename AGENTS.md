@@ -21,7 +21,7 @@ Read `../WORKSPACE_RULES.md` and this file before changing code.
   `docs/ontology/examples`). Tests that need a product (its tables, permissions, host or
   migrations) stay in that product's repository.
 - Validation: `dotnet test Lumora.Core.Platform.sln`, then `scripts/pack-local.sh` and the product
-  tests (for example `dotnet test` in `lumora-language`).
+  tests (for example `dotnet test` in `lumora-ads`).
 - Never run git commands, publish packages, create Azure resources or deploy without an explicit
   request.
 - The LumoraOntology architecture, its phase plans and the open-work list are in `docs/ontology/`; Core feature plans (help center, billing, voice, mobile auth, logging, the Core split) are in `docs/`.

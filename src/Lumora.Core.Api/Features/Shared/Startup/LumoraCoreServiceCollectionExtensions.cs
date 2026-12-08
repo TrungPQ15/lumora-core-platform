@@ -114,7 +114,7 @@ public static class LumoraCoreServiceCollectionExtensions
 
         if (!environment.IsDevelopment())
         {
-            services.AddApplicationInsightsTelemetry();
+            services.AddLumoraApplicationInsights();
         }
 
         return services;
@@ -1122,24 +1122,26 @@ public static class LumoraCoreServiceCollectionExtensions
 
         if (environment.IsDevelopment())
         {
-            var message = """
+            // The product's API project, named like its assembly (for example src/Lumora.Ads.Api).
+            var project = $"src/{System.Reflection.Assembly.GetEntryAssembly()?.GetName().Name ?? "<Product>.Api"}";
+            var message = $"""
         Jwt:Key is missing or shorter than 32 bytes.
 
         Configure it for local development with:
-        dotnet user-secrets init --project src/Lumora.Language.Api
-        dotnet user-secrets set "Jwt:Key" "$(openssl rand -base64 32)" --project src/Lumora.Language.Api
+        dotnet user-secrets init --project {project}
+        dotnet user-secrets set "Jwt:Key" "$(openssl rand -base64 32)" --project {project}
 
         View user-secrets:
-        dotnet user-secrets list --project src/Lumora.Language.Api
+        dotnet user-secrets list --project {project}
 
         Remove user-secrets:
-        dotnet user-secrets remove "Jwt:Key" --project src/Lumora.Language.Api
+        dotnet user-secrets remove "Jwt:Key" --project {project}
 
         Clear user-secrets:
-        dotnet user-secrets clear --project src/Lumora.Language.Api
+        dotnet user-secrets clear --project {project}
 
         Run the application with:
-        dotnet run --project src/Lumora.Language.Api
+        dotnet run --project {project}
         """;
 
             var previousColor = Console.ForegroundColor;

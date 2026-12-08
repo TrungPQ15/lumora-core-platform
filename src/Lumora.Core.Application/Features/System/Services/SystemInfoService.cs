@@ -4,10 +4,11 @@ public class SystemInfoService : ISystemInfoService
 {
     public SystemInfoResponse GetInfo()
     {
-        var assembly = Assembly.GetExecutingAssembly();
+        // The product's host (its API or Functions worker), not Core: Core is shared by every product.
+        var assembly = Assembly.GetEntryAssembly() ?? Assembly.GetExecutingAssembly();
 
         return new SystemInfoResponse(
-            App: "Lumora.Language.AI.Functions",
+            App: assembly.GetName().Name ?? "unknown",
             Status: "running",
             Version: assembly.GetName().Version?.ToString() ?? "unknown",
             Environment:
