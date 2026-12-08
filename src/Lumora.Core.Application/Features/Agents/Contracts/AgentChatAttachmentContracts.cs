@@ -12,6 +12,12 @@ public sealed record ChatAttachmentResponse(Guid Id, string FileName, string Con
 public sealed record ChatBlobProperties(long SizeBytes, string ContentType, string ETag);
 public sealed record ChatAttachmentContent(byte[] Bytes, string FileName, string ContentType);
 
+/// <summary>
+/// A read-only link to a private file that expires after <c>ChatAttachmentRules.ReadLinkLifetime</c>. The browser
+/// opens it straight from storage; never store it in messages or metadata.
+/// </summary>
+public sealed record ChatAttachmentLink(string Url, string FileName, string ContentType, DateTimeOffset ExpiresAt);
+
 // A table derived from a workbook attachment (one per sheet), readable as CSV.
 public sealed record ChatAttachmentTextResponse(string Text, bool Truncated);
 

@@ -237,6 +237,16 @@ public sealed class FilesTests
         Assert.Equal(("estimates_2026 - Projects.csv", "text/csv"), (csv.Value!.FileName, csv.Value.ContentType));
         Assert.StartsWith("Code,Project,Office code", Encoding.UTF8.GetString(csv.Value.Bytes));
         Assert.Equal(projects.SizeBytes, csv.Value.Bytes.LongLength);
+        var tableLink = await setup.Attachments.TableLinkAsync(tenant, setup.UserId, agent, workbook.Id, projects.Id, default);
+        Assert.True(tableLink.IsSuccess, tableLink.Error?.Message);
+        Assert.Equal(("estimates_2026 - Projects.csv", "text/csv"), (tableLink.Value!.FileName, tableLink.Value.ContentType));
+        Assert.Contains("sp=r", tableLink.Value.Url);
+        var fileLink = await setup.Attachments.LinkAsync(tenant, setup.UserId, agent, workbook.Id, default);
+        Assert.Equal((EstimatesWorkbook.FileName, ChatAttachmentRules.ExcelContentType), (fileLink.Value!.FileName, fileLink.Value.ContentType));
+        Assert.True(fileLink.Value.ExpiresAt <= DateTimeOffset.UtcNow.Add(ChatAttachmentRules.ReadLinkLifetime));
+        Assert.Equal(AgentChatErrors.AttachmentNotFound, (await setup.Attachments.LinkAsync(tenant, Guid.NewGuid(), agent, workbook.Id, default)).Error);
+        Assert.Equal(AgentChatErrors.AttachmentNotFound,
+            (await setup.Attachments.TableLinkAsync(tenant, Guid.NewGuid(), agent, workbook.Id, projects.Id, default)).Error);
 
         // Only the owner reads them, only this attachment's tables resolve, and a text file has none.
         Assert.Equal(AgentChatErrors.AttachmentNotFound, (await setup.Attachments.ListTablesAsync(tenant, Guid.NewGuid(), agent, workbook.Id, default)).Error);
@@ -249,6 +259,8 @@ public sealed class FilesTests
         // Gone with the attachment.
         Assert.True((await setup.Attachments.DeleteAsync(tenant, setup.UserId, agent, workbook.Id, default)).IsSuccess);
         Assert.Equal(AgentChatErrors.AttachmentNotFound, (await setup.Attachments.ListTablesAsync(tenant, setup.UserId, agent, workbook.Id, default)).Error);
+        Assert.Equal(AgentChatErrors.AttachmentNotFound,
+            (await setup.Attachments.TableLinkAsync(tenant, setup.UserId, agent, workbook.Id, projects.Id, default)).Error);
         Assert.Equal("q1_plan - Sheet_ 1_2.csv", AgentChatAttachmentService.TableFileName("q1_plan.xlsx", "Sheet: 1/2"));
     }
 

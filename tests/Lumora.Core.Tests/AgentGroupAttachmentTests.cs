@@ -57,6 +57,25 @@ public sealed class AgentGroupAttachmentTests
         Assert.Equal((Png, "screen.png", "image/png"), (download.Value!.Bytes, download.Value.FileName, download.Value.ContentType));
         var foreign = await fixture.Attachments().DownloadAsync(fixture.TenantId, Guid.NewGuid(), group.Id, image, default);
         Assert.Equal(AgentGroupErrors.NotFound, foreign.Error);
+
+        // The browser reads the file through a read-only link that expires after five minutes.
+        var before = DateTimeOffset.UtcNow;
+        var link = await fixture.Attachments().LinkAsync(fixture.TenantId, fixture.UserId, group.Id, image, default);
+        Assert.True(link.IsSuccess, link.Error?.Message);
+        Assert.Equal(("screen.png", "image/png"), (link.Value!.FileName, link.Value.ContentType));
+        Assert.Contains("sp=r", link.Value.Url);
+        Assert.InRange(link.Value.ExpiresAt, before.AddMinutes(5), DateTimeOffset.UtcNow.AddMinutes(5));
+        Assert.Equal(AgentGroupErrors.NotFound,
+            (await fixture.Attachments().LinkAsync(fixture.TenantId, Guid.NewGuid(), group.Id, image, default)).Error);
+        // A blob changed after it was verified gets no link.
+        await using (var db = fixture.NewDb())
+        {
+            var stored = await db.AgentGroupAttachment.Include(file => file.File).SingleAsync(file => file.Id == image);
+            stored.File.ETag = "another";
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(AgentChatErrors.AttachmentNotFound,
+            (await fixture.Attachments().LinkAsync(fixture.TenantId, fixture.UserId, group.Id, image, default)).Error);
         var plain = await fixture.SendAsync(group.Id, "No files", conversationId: conversationId);
         Assert.Empty(plain.Message.Attachments);
     }
