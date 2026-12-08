@@ -142,9 +142,30 @@ public sealed class BrandingImageTests
         });
     }
 
+    [Fact]
+    public async Task Start_up_keeps_images_private_when_the_public_address_cannot_be_read_without_a_key()
+    {
+        await PublicBranding.RunAsync(async () =>
+        {
+            BrandingImages.UsePublicBaseUrl("https://cdn.example.test/public");
+            var readable = new MemoryPublicStorage();
+            await new Lumora.Core.Api.Features.Branding.Services.DefaultLogoUploader(readable,
+                NullLogger<Lumora.Core.Api.Features.Branding.Services.DefaultLogoUploader>.Instance).StartAsync(default);
+            Assert.Contains(BrandingImages.DefaultLogoPath, readable.Blobs.Keys);
+            Assert.Equal("https://cdn.example.test/public", BrandingImages.PublicBaseUrl);
+
+            var closed = new MemoryPublicStorage { Readable = false };
+            await new Lumora.Core.Api.Features.Branding.Services.DefaultLogoUploader(closed,
+                NullLogger<Lumora.Core.Api.Features.Branding.Services.DefaultLogoUploader>.Instance).StartAsync(default);
+            Assert.Null(BrandingImages.PublicBaseUrl);
+            Assert.Null(BrandingImages.DefaultLogoUrl);
+        });
+    }
+
     private sealed class MemoryPublicStorage : IPublicBlobStorageService
     {
         public Dictionary<string, byte[]> Blobs { get; } = [];
+        public bool Readable { get; init; } = true;
         public bool IsConfigured => true;
 
         public Task UploadAsync(string blobName, byte[] bytes, string contentType, CancellationToken cancellationToken)
@@ -165,6 +186,9 @@ public sealed class BrandingImageTests
             Blobs.Remove(blobName);
             return Task.CompletedTask;
         }
+
+        public Task<bool> IsPubliclyReadableAsync(string blobName, CancellationToken cancellationToken) =>
+            Task.FromResult(Readable && Blobs.ContainsKey(blobName));
     }
 
     private sealed class MemoryStorage : IPrivateBlobStorageService
