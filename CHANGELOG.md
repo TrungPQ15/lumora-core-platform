@@ -1,3 +1,10 @@
+## [1.1.3](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.1.2...v1.1.3) (2026-12-09)
+
+
+### Bug Fixes
+
+* **ontology:** read the product database without a separate login ([cc8549e](https://github.com/TrungPQ15/lumora-core-platform/commit/cc8549effad3049c5c3dec9f93b2b2b2baeaf4b6))
+
 ## [1.1.2](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.1.1...v1.1.2) (2026-12-09)
 
 
