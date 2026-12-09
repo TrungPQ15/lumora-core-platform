@@ -1,3 +1,10 @@
+## [1.1.2](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.1.1...v1.1.2) (2026-12-09)
+
+
+### Bug Fixes
+
+* **auth:** call back to the web host when external sign-in starts through it ([6f56902](https://github.com/TrungPQ15/lumora-core-platform/commit/6f56902429eac40ac7b51095511de1f1a2e6d609))
+
 ## [1.1.1](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.1.0...v1.1.1) (2026-12-08)
 
 

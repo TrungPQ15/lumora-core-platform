@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <!-- One version for every Lumora Core package; products pin it (LumoraCoreVersion). -->
-    <Version>1.1.1</Version>
+    <Version>1.1.2</Version>
     <!-- Lumora platform packages (lumora-ai-platform, lumora-identity-platform) from GitHub Packages. -->
     <LumoraPlatformVersion>1.0.0</LumoraPlatformVersion>
     <Authors>Lumora</Authors>
