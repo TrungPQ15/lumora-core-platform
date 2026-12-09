@@ -75,7 +75,11 @@ to those origins.
 
 Step-by-step provider setup (where to find each ID and secret): [`lumora-ads/docs/external-sign-in-setup.md`](../../lumora-ads/docs/external-sign-in-setup.md).
 
-Redirect URI to register at each provider: `{api origin}/api/auth/external/callback/{provider}`
+Redirect URI to register at each provider: `{api origin}/api/auth/external/callback/{provider}`. When a web app
+serves the API under its own host (a `/api` rewrite, as `lumora-ads-web` does in production since 2026-12-08), the
+provider's correlation cookie is set on the web host, so the API builds the callback from the `X-Forwarded-Host` the
+web app sends when that host is a `Cors:AllowedOrigins` entry. Register the web host's address too:
+`{web origin}/api/auth/external/callback/{provider}`.
 (`google`, `facebook`, `microsoft`).
 
 ## Database change
