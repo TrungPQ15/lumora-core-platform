@@ -29,8 +29,10 @@ and publishes the `.nupkg` files using the workflow's `GITHUB_TOKEN`. The
 workflow requires `contents: write` and `packages: write`; no registry token is
 stored in this repository.
 
-The `develop-ci.yml` and `main-pr-ci.yml` workflows restore, format-check,
-build, test, and scan for leaked secrets. The `main-release.yml` workflow
+The `develop-ci.yml` and `main-pr-ci.yml` workflows call the shared
+`checks.yml`: its `checks / Build` job restores, format-checks, builds and scans
+for leaked secrets, and its `checks / Tests` job runs every test, including the
+release tooling's. The `main-release.yml` workflow
 repeats those checks, validates package contents, and then performs a release
 when `semantic-release` finds releasable commits.
 
