@@ -13,6 +13,7 @@ using Lumora.Core.Domain.Interfaces;
 using Lumora.Core.Infrastructure.Features.Ontology.Services;
 using Lumora.Core.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -605,12 +606,12 @@ public sealed class Phase23Tests
         var tenant = Guid.NewGuid();
         static OntologyDatabaseCatalog Catalog(Dictionary<string, string?> settings)
         {
-            var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+            var configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
             var options = new OntologyDatabaseOptions();
             // As AddLumoraCore configures it.
-            Microsoft.Extensions.Configuration.ConfigurationBinder.Bind(configuration.GetSection(OntologyDatabaseOptions.SectionName), options.Databases);
+            configuration.GetSection(OntologyDatabaseOptions.SectionName).Bind(options.Databases);
             options.UseProductDatabase(OntologySystemPacks.AppDatabase,
-                Microsoft.Extensions.Configuration.ConfigurationExtensions.GetConnectionString(configuration, "Postgres"));
+                configuration.GetConnectionString("Postgres"));
             return new OntologyDatabaseCatalog(Microsoft.Extensions.Options.Options.Create(options));
         }
 
