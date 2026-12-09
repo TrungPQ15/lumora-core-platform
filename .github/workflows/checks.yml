@@ -1,0 +1,99 @@
+name: checks
+
+# Shared checks, called by develop-ci.yml and main-pr-ci.yml. Two jobs, so the branch rules can require
+# each one: "checks / Build" (formatting, a Release build and a secret scan) and "checks / Tests" (every
+# test, including the release tooling). Every pull request runs the whole test suite.
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+  packages: read
+  pull-requests: read
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The secret scan reads the history.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Setup .NET SDK 11
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Show .NET info
+        run: dotnet --info
+
+      - name: Restore dependencies
+        run: dotnet restore ./Lumora.Core.Platform.sln
+        env:
+          # Lumora.AI.Platform.* and Lumora.Identity.Platform.* are published from
+          # other repositories, so this repository's GITHUB_TOKEN gets 403 unless
+          # each package grants it Actions access. GH_PACKAGES_TOKEN is a token
+          # with read:packages; the fallback works once that access is granted.
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Check formatting
+        run: dotnet format ./Lumora.Core.Platform.sln --verify-no-changes --no-restore --verbosity minimal
+
+      - name: Build solution
+        run: dotnet build ./Lumora.Core.Platform.sln --configuration Release --no-restore
+
+      - name: Scan for leaked secrets
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: "false"
+          GITLEAKS_ENABLE_UPLOAD_ARTIFACT: "false"
+
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      DOTNET_NOLOGO: true
+      DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Setup .NET SDK 11
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Restore dependencies
+        run: dotnet restore ./Lumora.Core.Platform.sln
+        env:
+          # Lumora.AI.Platform.* and Lumora.Identity.Platform.* are published from
+          # other repositories, so this repository's GITHUB_TOKEN gets 403 unless
+          # each package grants it Actions access. GH_PACKAGES_TOKEN is a token
+          # with read:packages; the fallback works once that access is granted.
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Test release tooling
+        run: npm test
+
+      - name: Run every test
+        run: dotnet test ./Lumora.Core.Platform.sln --configuration Release --no-restore --verbosity normal

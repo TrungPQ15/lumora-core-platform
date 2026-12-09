@@ -175,6 +175,8 @@ public static class LumoraCoreServiceCollectionExtensions
         app.UseMiddleware<MaintenanceMiddleware>();
         app.UseMiddleware<ExceptionMiddleware>();
         app.UseRateLimiter();
+        // Before authentication: the provider handlers build their callback address from the request host.
+        app.UseMiddleware<Lumora.Core.Api.Features.Auth.ExternalSignIn.ExternalSignInPublicHostMiddleware>();
         app.UseAuthentication();
         app.UseMiddleware<TenantScopeMiddleware>();
         app.UseAuthorization();

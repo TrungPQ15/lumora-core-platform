@@ -109,6 +109,27 @@ public sealed class ExternalSignInHttpTests
         Assert.Equal($"{WebOrigin}/login#externalError=cancelled", response.Headers.Location!.ToString());
     }
 
+    [Fact]
+    public async Task Through_the_web_host_the_provider_calls_back_to_the_web_host_and_other_hosts_are_ignored()
+    {
+        using var host = await Server(_ => { });
+        using var client = host.GetTestClient();
+
+        string CallbackOf(HttpResponseMessage response) =>
+            QueryHelpers.ParseQuery(response.Headers.Location!.Query)["redirect_uri"].ToString();
+
+        var direct = await client.GetAsync(Start("google", $"{WebOrigin}/login"));
+        Assert.Equal("http://localhost/api/auth/external/callback/google", CallbackOf(direct));
+
+        using var viaWeb = new HttpRequestMessage(HttpMethod.Get, Start("google", $"{WebOrigin}/login"));
+        viaWeb.Headers.Add("X-Forwarded-Host", "localhost:3000");
+        Assert.Equal("http://localhost:3000/api/auth/external/callback/google", CallbackOf(await client.SendAsync(viaWeb)));
+
+        using var spoofed = new HttpRequestMessage(HttpMethod.Get, Start("google", $"{WebOrigin}/login"));
+        spoofed.Headers.Add("X-Forwarded-Host", "evil.example.com");
+        Assert.Equal("http://localhost/api/auth/external/callback/google", CallbackOf(await client.SendAsync(spoofed)));
+    }
+
     private static string Start(string provider, string returnUrl, string? challenge = null) =>
         $"/api/auth/external/{provider}/start?mode=signin&returnUrl={Uri.EscapeDataString(returnUrl)}" +
         $"&codeChallenge={challenge ?? ExternalSignInTicketProtector.ChallengeFor(Verifier)}";
@@ -158,6 +179,7 @@ public sealed class ExternalSignInHttpTests
         }).Configure(app =>
         {
             app.UseRouting();
+            app.UseMiddleware<ExternalSignInPublicHostMiddleware>();
             app.UseAuthentication();
             app.UseAuthorization();
             app.UseEndpoints(endpoints => endpoints.MapControllers());
