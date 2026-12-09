@@ -19,6 +19,22 @@ public sealed class OntologyDatabaseOptions
     public const string SectionName = "OntologyDatabases";
 
     public Dictionary<string, OntologyDatabaseOption> Databases { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// The product's own database ("app", which Core's system packs read) is always shared. Without its own read-only
+    /// login it falls back to the product's connection string: every read still runs in a READ ONLY transaction, and only
+    /// queries that ship with the code read a shared database.
+    /// </summary>
+    public void UseProductDatabase(string appDatabaseName, string? productConnectionString)
+    {
+        if (!Databases.TryGetValue(appDatabaseName, out var app))
+        {
+            if (string.IsNullOrWhiteSpace(productConnectionString)) return;
+            Databases[appDatabaseName] = app = new OntologyDatabaseOption();
+        }
+        app.Shared = true;
+        if (!app.IsConfigured) app.ConnectionString = productConnectionString;
+    }
 }
 
 public sealed class OntologyDatabaseOption

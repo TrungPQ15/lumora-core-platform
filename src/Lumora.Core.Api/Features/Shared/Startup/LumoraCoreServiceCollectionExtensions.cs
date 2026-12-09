@@ -988,7 +988,11 @@ public static class LumoraCoreServiceCollectionExtensions
             });
         // Phase 23: databases ontology Sql bindings read ("OntologyDatabases:{name}:ConnectionString", Shared, TenantIds).
         services.Configure<OntologyDatabaseOptions>(options =>
-            configuration.GetSection(OntologyDatabaseOptions.SectionName).Bind(options.Databases));
+        {
+            configuration.GetSection(OntologyDatabaseOptions.SectionName).Bind(options.Databases);
+            options.UseProductDatabase(OntologySystemPacks.AppDatabase,
+                configuration.GetConnectionString(ConfigurationKeys.PostgresConnectionName));
+        });
         services.AddSingleton<IOntologyDatabaseCatalog, OntologyDatabaseCatalog>();
         services.AddSingleton<IOntologySqlReader, Lumora.Core.Infrastructure.Features.Ontology.Services.OntologySqlReader>();
         services.AddSingleton<OntologySystemPackCatalog>();
