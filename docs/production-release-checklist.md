@@ -45,8 +45,9 @@ department changes cannot grant more than the caller holds (`IAuthorityGuard`); 
      → Networking → Outbound addresses, comma-separated). Without it, all users share one rate-limit bucket.
    - The Ads extension's `VITE_LUMORA_ADS_API_URL` then points at `https://<web-app>/api`, and its web URL at the web
      app.
-4. **Key Vault secrets** in addition to those already created: `OntologyDatabases--app--ConnectionString` (read-only
-   login), `LumoraAds--ScriptTicketKey` (at least 32 characters; the same value as the Apps Script property
+4. **Key Vault secrets** in addition to those already created: `OntologyDatabases--app--ConnectionString` (optional:
+   a read-only login; without it Core's packs read the product database through `ConnectionStrings:Postgres`, always in
+   a READ ONLY transaction), `LumoraAds--ScriptTicketKey` (at least 32 characters; the same value as the Apps Script property
    `TICKET_KEY`), the Stripe secret and `whsec_` webhook secret if cards are on, and the SePay webhook key if bank
    transfer is on.
 5. **Environment**: `ASPNETCORE_ENVIRONMENT=Production` on the API and Functions (Development turns on simulated

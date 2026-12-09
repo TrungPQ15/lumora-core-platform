@@ -599,6 +599,41 @@ public sealed class Phase23Tests
     private static JsonElement File(OntologyModel model) =>
         JsonSerializer.SerializeToElement(OntologyModelCodec.ToFile(model), OntologyJson.Options);
 
+    [Fact]
+    public void Without_its_own_login_the_product_database_is_read_through_the_product_connection_and_only_by_system_packs()
+    {
+        var tenant = Guid.NewGuid();
+        static OntologyDatabaseCatalog Catalog(Dictionary<string, string?> settings)
+        {
+            var configuration = new Microsoft.Extensions.Configuration.ConfigurationBuilder().AddInMemoryCollection(settings).Build();
+            var options = new OntologyDatabaseOptions();
+            // As AddLumoraCore configures it.
+            Microsoft.Extensions.Configuration.ConfigurationBinder.Bind(configuration.GetSection(OntologyDatabaseOptions.SectionName), options.Databases);
+            options.UseProductDatabase(OntologySystemPacks.AppDatabase,
+                Microsoft.Extensions.Configuration.ConfigurationExtensions.GetConnectionString(configuration, "Postgres"));
+            return new OntologyDatabaseCatalog(Microsoft.Extensions.Options.Options.Create(options));
+        }
+
+        var fallback = Catalog(new() { ["ConnectionStrings:Postgres"] = "Host=product" });
+        var app = fallback.Resolve(tenant, OntologySystemPacks.AppDatabase, systemPack: true);
+        Assert.True(app.IsSuccess, app.Error?.Message);
+        Assert.Equal("Host=product", app.Value!.ConnectionString);
+        Assert.True(app.Value.Shared);
+        Assert.False(fallback.Resolve(tenant, OntologySystemPacks.AppDatabase, systemPack: false).IsSuccess);
+        Assert.Empty(fallback.ListFor(tenant));
+
+        // Its own read-only login wins, and it is shared even when the setting forgets to say so.
+        var own = Catalog(new()
+        {
+            ["ConnectionStrings:Postgres"] = "Host=product",
+            ["OntologyDatabases:app:ConnectionString"] = "Host=replica;Username=ontology_reader"
+        }).Resolve(tenant, OntologySystemPacks.AppDatabase, systemPack: true);
+        Assert.True(own.IsSuccess, own.Error?.Message);
+        Assert.Equal("Host=replica;Username=ontology_reader", own.Value!.ConnectionString);
+
+        Assert.False(Catalog(new()).Resolve(tenant, OntologySystemPacks.AppDatabase, systemPack: true).IsSuccess);
+    }
+
     private static async Task<Guid> PublishAsync(OntologyServiceTests.Fixture fixture, OntologyModel model)
     {
         var imported = (await fixture.Commands(fixture.Owner).ImportAsync(fixture.TenantId, fixture.Owner, new(File(model)), default)).Value!;
