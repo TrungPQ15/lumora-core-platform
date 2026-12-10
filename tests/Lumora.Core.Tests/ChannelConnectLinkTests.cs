@@ -242,8 +242,14 @@ public sealed class ChannelConnectLinkTests
         fixture.Db.Add(elsewhere);
         fixture.Db.Add(new AgentChannelEntity
         {
-            TenantId = elsewhere.TenantId, AgentId = elsewhere.Id, Kind = ChannelKind.Messenger, Name = "Saigon Bike Rental",
-            ExternalId = ShopPage, ProtectedToken = "p:old", WebhookSecret = "s", OwnerUserId = Guid.NewGuid()
+            TenantId = elsewhere.TenantId,
+            AgentId = elsewhere.Id,
+            Kind = ChannelKind.Messenger,
+            Name = "Saigon Bike Rental",
+            ExternalId = ShopPage,
+            ProtectedToken = "p:old",
+            WebhookSecret = "s",
+            OwnerUserId = Guid.NewGuid()
         });
         await fixture.Db.SaveChangesAsync();
         fixture.Facebook.Pages.Add(new(ShopPage, "Saigon Bike Rental", ["MESSAGING", "MODERATE"], "page-token-shop"));
@@ -271,7 +277,11 @@ public sealed class ChannelConnectLinkTests
         await fixture.Service.UpdateAsync(fixture.TenantId, fixture.AgentId, pasted.Value!.Id, new(false, null), default);
         fixture.Db.Add(new ChannelConversationEntity
         {
-            TenantId = fixture.TenantId, ChannelId = pasted.Value.Id, AgentId = fixture.AgentId, ExternalUserId = "555", LastMessagePreview = "Hi"
+            TenantId = fixture.TenantId,
+            ChannelId = pasted.Value.Id,
+            AgentId = fixture.AgentId,
+            ExternalUserId = "555",
+            LastMessagePreview = "Hi"
         });
         await fixture.Db.SaveChangesAsync();
 
@@ -383,7 +393,9 @@ public sealed class ChannelConnectLinkTests
     {
         var all = Enumerable.Range(0, 250).Select(index => new
         {
-            id = (2000000000L + index).ToString(), name = $"Bike shop {index}", tasks = new[] { "MESSAGING", "MODERATE" },
+            id = (2000000000L + index).ToString(),
+            name = $"Bike shop {index}",
+            tasks = new[] { "MESSAGING", "MODERATE" },
             access_token = $"page-token-{index}"
         }).ToArray();
         var handler = new FakeGraph(request =>
