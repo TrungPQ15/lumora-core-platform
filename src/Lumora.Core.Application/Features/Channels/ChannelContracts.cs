@@ -26,9 +26,12 @@ public sealed record ConnectAgentChannelRequest(string? Kind, string? Token, str
 
 public sealed record UpdateAgentChannelRequest(bool? IsEnabled, Guid? HandoffDepartmentId, bool ClearHandoffDepartment = false);
 
-/// <summary>Which channels this server can connect, and the address Messenger's app settings need.</summary>
+/// <summary>
+/// Which channels this server can connect, and the addresses Messenger's app settings need: the webhook, and the
+/// redirect URI of "Facebook Login for Business" used by connect links (2026-12-10).
+/// </summary>
 public sealed record ChannelSetupResponse(bool TelegramAvailable, bool MessengerAvailable, string? MessengerWebhookUrl,
-    string? PublicApiBaseUrl);
+    string? PublicApiBaseUrl, bool MessengerConnectLinkAvailable, string? MessengerRedirectUri);
 
 public sealed record ChannelConversationResponse(
     Guid Id,
@@ -101,6 +104,26 @@ public static class ChannelErrors
     public static readonly AppError SendFailed = new("CHANNEL_SEND_FAILED",
         "The message could not be delivered. Try again.", ErrorType.Failure);
     public static readonly AppError InvalidQuery = new("CHANNEL_INVALID_QUERY", "The filters are not valid.", ErrorType.Validation);
+
+    // ---- Connect links (2026-12-10): a customer connects their own Facebook Page. ----
+
+    /// <summary>The same answer for a link that never existed, was used, revoked or expired, or can no longer be used.</summary>
+    public static readonly AppError LinkInvalid = new("CHANNEL_LINK_INVALID",
+        "This link is no longer valid. Ask for a new one.", ErrorType.NotFound);
+    public static readonly AppError LinkNotConfigured = new("CHANNEL_LINK_NOT_CONFIGURED",
+        "Connecting with Facebook is not set up on the server yet.", ErrorType.Validation);
+    public static readonly AppError ConnectExpired = new("CHANNEL_CONNECT_EXPIRED",
+        "The Facebook sign-in has expired. Start again.", ErrorType.Validation);
+    public static readonly AppError FacebookFailed = new("CHANNEL_FACEBOOK_FAILED",
+        "Facebook did not answer as expected. Try again in a moment.", ErrorType.Failure);
+    public static readonly AppError NoPages = new("CHANNEL_NO_PAGES",
+        "This Facebook account manages no Page Lumora can use.", ErrorType.Validation);
+    public static readonly AppError PageNotAllowed = new("CHANNEL_PAGE_NOT_ALLOWED",
+        "This Page cannot be connected with the access you gave.", ErrorType.Validation);
+    public static readonly AppError PageMismatch = new("CHANNEL_PAGE_MISMATCH",
+        "This link reconnects another Page. Choose that Page.", ErrorType.Validation);
+    public static readonly AppError AgentHasPage = new("CHANNEL_AGENT_HAS_PAGE",
+        "This agent already has a Facebook Page. Remove it first.", ErrorType.Conflict);
 }
 
 /// <summary>The webhook routes, shared by the API's controllers and the addresses given to the apps.</summary>
@@ -119,7 +142,8 @@ public sealed class ChannelOptions
     public string? PublicApiBaseUrl { get; set; }
     public string TelegramApiBaseUrl { get; set; } = "https://api.telegram.org";
     public string GraphApiBaseUrl { get; set; } = "https://graph.facebook.com";
-    public string GraphApiVersion { get; set; } = "v21.0";
+    /// <summary>v26.0 was the newest version on 2026-12-10; v21.0 stops working in January 2027.</summary>
+    public string GraphApiVersion { get; set; } = "v26.0";
     /// <summary>The Meta app's secret, to check the X-Hub-Signature-256 of Messenger webhooks.</summary>
     public string? MessengerAppSecret { get; set; }
     /// <summary>The verify token typed into the Meta app's webhook settings.</summary>
@@ -139,8 +163,26 @@ public sealed class ChannelOptions
     /// <summary>Messages a person sees when opening a conversation in the inbox.</summary>
     public int InboxHistoryMessages { get; set; } = 200;
 
+    // ---- Connect links (2026-12-10): the customer signs in with Facebook and picks their Page. ----
+
+    /// <summary>The Meta app's id (the same app as the webhook, whose secret is <see cref="MessengerAppSecret"/>).</summary>
+    public string? MessengerAppId { get; set; }
+    /// <summary>The "Facebook Login for Business" configuration; when empty, <see cref="MessengerLoginScopes"/> are asked.</summary>
+    public string? MessengerLoginConfigId { get; set; }
+    public string MessengerLoginScopes { get; set; } = "pages_show_list,pages_manage_metadata,pages_messaging";
+    public string FacebookDialogBaseUrl { get; set; } = "https://www.facebook.com";
+    /// <summary>The web app's public address, for the link and the sign-in redirect; Email:PublicWebBaseUrl when empty.</summary>
+    public string? PublicWebBaseUrl { get; set; }
+    public int ConnectLinkHours { get; set; } = 72;
+    /// <summary>How long the Facebook sign-in and the Page choice stay valid.</summary>
+    public int ConnectSignInMinutes { get; set; } = 15;
+    /// <summary>The most Pages read from one Facebook account.</summary>
+    public int ConnectMaxPages { get; set; } = 500;
+
     public bool MessengerConfigured =>
         !string.IsNullOrWhiteSpace(MessengerAppSecret) && !string.IsNullOrWhiteSpace(MessengerVerifyToken);
+
+    public bool MessengerConnectLinkConfigured => MessengerConfigured && !string.IsNullOrWhiteSpace(MessengerAppId);
 }
 
 public interface IAgentChannelService
@@ -202,4 +244,18 @@ public interface IChannelPlatformClient
     Task UnregisterAsync(ChannelKind kind, string token, string externalId, CancellationToken cancellationToken);
     Task<ChannelSendResult> SendTextAsync(ChannelKind kind, string token, string externalId, string recipientId, string text,
         CancellationToken cancellationToken);
+    /// <summary>
+    /// Facebook Login: exchanges the dialog's code for a user token, then for a long-lived one. Null when Facebook refuses.
+    /// </summary>
+    Task<string?> ExchangeFacebookCodeAsync(string code, string redirectUri, CancellationToken cancellationToken);
+    /// <summary>
+    /// The Pages the person manages (/me/accounts), page by page up to <paramref name="max"/>. With
+    /// <paramref name="withTokens"/> each Page carries its Page access token. Null when Facebook refuses.
+    /// </summary>
+    Task<FacebookPageList?> ListFacebookPagesAsync(string userToken, int max, bool withTokens, CancellationToken cancellationToken);
 }
+
+public sealed record FacebookPage(string Id, string Name, IReadOnlyList<string> Tasks, string? AccessToken);
+
+/// <summary><c>Truncated</c>: the account has more Pages than the configured maximum.</summary>
+public sealed record FacebookPageList(IReadOnlyList<FacebookPage> Pages, bool Truncated);

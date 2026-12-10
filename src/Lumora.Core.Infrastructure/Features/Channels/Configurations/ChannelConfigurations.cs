@@ -75,3 +75,24 @@ public sealed class ChannelMessageConfiguration : IEntityTypeConfiguration<Chann
         builder.HasOne<UserEntity>().WithMany().HasForeignKey(value => value.StaffUserId).OnDelete(DeleteBehavior.SetNull);
     }
 }
+
+public sealed class ChannelConnectLinkConfiguration : IEntityTypeConfiguration<ChannelConnectLinkEntity>
+{
+    public void Configure(EntityTypeBuilder<ChannelConnectLinkEntity> builder)
+    {
+        builder.ToTable(ChannelTableNames.ConnectLinks);
+        builder.HasKey(value => value.Id);
+        builder.Property(value => value.Id).ValueGeneratedNever();
+        builder.Property(value => value.TokenHash).HasMaxLength(64).IsRequired();
+        // Using or revoking a link updates it only while both are still empty (UPDATE … WHERE "UsedAt" IS NULL AND
+        // "RevokedAt" IS NULL), so a link is used once even when two people finish at the same moment.
+        builder.Property(value => value.UsedAt).IsConcurrencyToken();
+        builder.Property(value => value.RevokedAt).IsConcurrencyToken();
+        builder.HasIndex(value => value.TokenHash).IsUnique();
+        builder.HasIndex(value => new { value.TenantId, value.AgentId });
+        builder.HasOne<TenantEntity>().WithMany().HasForeignKey(value => value.TenantId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<AgentEntity>().WithMany().HasForeignKey(value => value.AgentId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<UserEntity>().WithMany().HasForeignKey(value => value.CreatedByUserId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<AgentChannelEntity>().WithMany().HasForeignKey(value => value.ChannelId).OnDelete(DeleteBehavior.SetNull);
+    }
+}

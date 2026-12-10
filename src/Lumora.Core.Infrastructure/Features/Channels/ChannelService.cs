@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Lumora.Core.Application.Common;
+using Lumora.Core.Application.Features.Audit.Interfaces;
 using Lumora.Core.Application.Features.Channels;
 using Lumora.Core.Application.Features.Notifications.Services;
 using Lumora.Core.Application.Features.Ontology.Integrations;
@@ -30,9 +31,10 @@ public sealed partial class ChannelService(
     IOptions<ChannelOptions> options,
     IChannelAgentResponder responder,
     ISupportDirectory directory,
+    IAuditLogWriter audit,
     TimeProvider time,
     ILogger<ChannelService> logger)
-    : IAgentChannelService, IChannelWebhookService, IChannelInboxService, IChannelReplyWorker
+    : IAgentChannelService, IChannelWebhookService, IChannelInboxService, IChannelReplyWorker, IChannelConnectLinkService
 {
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan MessengerWindow = TimeSpan.FromHours(24);
@@ -49,11 +51,14 @@ public sealed partial class ChannelService(
     public Task<Result<ChannelSetupResponse>> GetSetupAsync(CancellationToken cancellationToken)
     {
         var baseUrl = PublicBaseUrl();
+        var webUrl = PublicWebBaseUrl();
         return Task.FromResult(Result<ChannelSetupResponse>.Success(new(
             baseUrl is not null,
             baseUrl is not null && Settings.MessengerConfigured,
             baseUrl is null ? null : $"{baseUrl}/{ChannelWebhookRoutes.Messenger}",
-            baseUrl)));
+            baseUrl,
+            ConnectLinksAvailable(),
+            webUrl is null ? null : RedirectUri(webUrl))));
     }
 
     public async Task<Result<IReadOnlyList<AgentChannelResponse>>> ListAsync(Guid tenantId, Guid agentId,
@@ -90,12 +95,49 @@ public sealed partial class ChannelService(
 
         var account = await platform.IdentifyAsync(kind, token, pageId, cancellationToken);
         if (account is null) return Result<AgentChannelResponse>.Failure(ChannelErrors.TokenRejected);
-        if (await db.Set<AgentChannelEntity>().AnyAsync(channel => channel.Kind == kind && channel.ExternalId == account.ExternalId,
-                cancellationToken))
-            return Result<AgentChannelResponse>.Failure(ChannelErrors.AlreadyConnected);
 
+        AgentChannelEntity channel;
+        if (kind == ChannelKind.Messenger)
+        {
+            // One Page per agent, shared with connect links: the same Page again replaces its token.
+            var attached = await AttachMessengerPageAsync(new(tenantId, agentId, userId, account.ExternalId, account.Name, token,
+                request.HandoffDepartmentId, null), cancellationToken);
+            if (!attached.IsSuccess) return Result<AgentChannelResponse>.Failure(attached.Error!);
+            channel = attached.Value!.Channel;
+        }
+        else
+        {
+            if (await db.Set<AgentChannelEntity>().AnyAsync(item => item.Kind == kind && item.ExternalId == account.ExternalId,
+                    cancellationToken))
+                return Result<AgentChannelResponse>.Failure(ChannelErrors.AlreadyConnected);
+            channel = NewChannel(tenantId, agentId, userId, kind, account, token, request.HandoffDepartmentId);
+            var webhook = $"{baseUrl}/{ChannelWebhookRoutes.Telegram}/{channel.Id}";
+            if (await platform.RegisterAsync(kind, token, channel.ExternalId, webhook, channel.WebhookSecret, cancellationToken) is { } error)
+            {
+                logger.LogWarning("Channel webhook registration failed. Kind={Kind}, Error={Error}", kind, error);
+                return Result<AgentChannelResponse>.Failure(ChannelErrors.WebhookFailed);
+            }
+            db.Add(channel);
+            try
+            {
+                await db.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateException)
+            {
+                // Connected at the same moment elsewhere: the unique index keeps one.
+                db.Entry(channel).State = EntityState.Detached;
+                return Result<AgentChannelResponse>.Failure(ChannelErrors.AlreadyConnected);
+            }
+        }
+        var owner = await NamesAsync([channel.OwnerUserId], cancellationToken);
+        return Result<AgentChannelResponse>.Success(Response(channel, owner.GetValueOrDefault(channel.OwnerUserId)));
+    }
+
+    private AgentChannelEntity NewChannel(Guid tenantId, Guid agentId, Guid ownerUserId, ChannelKind kind, ChannelAccount account,
+        string token, Guid? handoffDepartmentId)
+    {
         var now = Now;
-        var channel = new AgentChannelEntity
+        return new AgentChannelEntity
         {
             TenantId = tenantId,
             AgentId = agentId,
@@ -104,31 +146,11 @@ public sealed partial class ChannelService(
             ExternalId = account.ExternalId,
             ProtectedToken = secrets.Protect(token),
             WebhookSecret = Convert.ToHexString(RandomNumberGenerator.GetBytes(32)),
-            OwnerUserId = userId,
-            HandoffDepartmentId = request.HandoffDepartmentId,
+            OwnerUserId = ownerUserId,
+            HandoffDepartmentId = handoffDepartmentId,
             CreatedAt = now,
             UpdatedAt = now
         };
-        var webhook = kind == ChannelKind.Telegram
-            ? $"{baseUrl}/{ChannelWebhookRoutes.Telegram}/{channel.Id}"
-            : $"{baseUrl}/{ChannelWebhookRoutes.Messenger}";
-        if (await platform.RegisterAsync(kind, token, channel.ExternalId, webhook, channel.WebhookSecret, cancellationToken) is { } error)
-        {
-            logger.LogWarning("Channel webhook registration failed. Kind={Kind}, Error={Error}", kind, error);
-            return Result<AgentChannelResponse>.Failure(ChannelErrors.WebhookFailed);
-        }
-        db.Add(channel);
-        try
-        {
-            await db.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateException)
-        {
-            // Connected at the same moment elsewhere: the unique index keeps one.
-            return Result<AgentChannelResponse>.Failure(ChannelErrors.AlreadyConnected);
-        }
-        var owner = await NamesAsync([userId], cancellationToken);
-        return Result<AgentChannelResponse>.Success(Response(channel, owner.GetValueOrDefault(userId)));
     }
 
     public async Task<Result<AgentChannelResponse>> UpdateAsync(Guid tenantId, Guid agentId, Guid channelId,

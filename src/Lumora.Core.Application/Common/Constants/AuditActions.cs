@@ -107,4 +107,9 @@ public static class AuditActions
     public const string EmailCampaignSent = "EmailCampaignSent";
     public const string EmailCampaignCancelled = "EmailCampaignCancelled";
     public const string EmailCampaignTestSent = "EmailCampaignTestSent";
+
+    // Channel connect links (2026-12-10). Tokens are never part of an audit entry.
+    public const string ChannelConnectLinkCreated = "ChannelConnectLinkCreated";
+    public const string ChannelConnectLinkRevoked = "ChannelConnectLinkRevoked";
+    public const string ChannelConnectedByLink = "ChannelConnectedByLink";
 }

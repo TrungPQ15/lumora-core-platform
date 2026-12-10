@@ -888,7 +888,11 @@ public static class LumoraCoreServiceCollectionExtensions
         // request logging is removed: a Telegram token is part of the request path.
         services.AddOptions<Lumora.Core.Application.Features.Channels.ChannelOptions>()
             .Bind(configuration.GetSection(Lumora.Core.Application.Features.Channels.ChannelOptions.SectionName))
-            .PostConfigure(channelOptions => channelOptions.PublicApiBaseUrl ??= configuration["Email:PublicApiBaseUrl"]);
+            .PostConfigure(channelOptions =>
+            {
+                channelOptions.PublicApiBaseUrl ??= configuration["Email:PublicApiBaseUrl"];
+                channelOptions.PublicWebBaseUrl ??= configuration["Email:PublicWebBaseUrl"];
+            });
         services.AddHttpClient<Lumora.Core.Application.Features.Channels.IChannelPlatformClient,
                 Lumora.Core.Infrastructure.Features.Channels.ChannelPlatformClient>(client => client.Timeout = TimeSpan.FromSeconds(15))
             .RemoveAllLoggers();
@@ -902,6 +906,8 @@ public static class LumoraCoreServiceCollectionExtensions
         services.AddScoped<Lumora.Core.Application.Features.Channels.IChannelInboxService>(provider =>
             provider.GetRequiredService<Lumora.Core.Infrastructure.Features.Channels.ChannelService>());
         services.AddScoped<Lumora.Core.Application.Features.Channels.IChannelReplyWorker>(provider =>
+            provider.GetRequiredService<Lumora.Core.Infrastructure.Features.Channels.ChannelService>());
+        services.AddScoped<Lumora.Core.Application.Features.Channels.IChannelConnectLinkService>(provider =>
             provider.GetRequiredService<Lumora.Core.Infrastructure.Features.Channels.ChannelService>());
         services.AddLumoraBackgroundWork(new BackgroundWorkRegistration(ServiceBusQueueNames.ChannelReplies,
                 (provider, token) => provider.GetRequiredService<Lumora.Core.Application.Features.Channels.IChannelReplyWorker>()
@@ -958,6 +964,16 @@ public static class LumoraCoreServiceCollectionExtensions
                     _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = Limit(RateLimitPolicies.Authentication, 30),
+                        Window = window,
+                        QueueLimit = 0,
+                        AutoReplenishment = true
+                    }));
+            options.AddPolicy(RateLimitPolicies.ChannelConnect, context =>
+                RateLimitPartition.GetFixedWindowLimiter(
+                    context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+                    _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = Limit(RateLimitPolicies.ChannelConnect, 30),
                         Window = window,
                         QueueLimit = 0,
                         AutoReplenishment = true

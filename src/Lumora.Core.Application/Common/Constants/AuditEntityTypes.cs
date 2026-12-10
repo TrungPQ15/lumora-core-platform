@@ -40,4 +40,6 @@ public static class AuditEntityTypes
     public const string HelpArticle = "HelpArticle";
     public const string SupportTicket = "SupportTicket";
     public const string Platform = "Platform";
+    public const string ChannelConnectLink = "ChannelConnectLink";
+    public const string AgentChannel = "AgentChannel";
 }

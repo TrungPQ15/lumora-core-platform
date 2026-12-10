@@ -15,6 +15,90 @@ needs a paid OA plan.
 - **Bell notification** when a conversation needs a person. It goes to the channel's handoff department (members with
   the inbox permission), or to everyone with the inbox permission. People are told once per wait, not once per message.
 
+## Connect links
+
+Added 2026-12-10, because asking a customer for their Page access token rarely works. The admin opens the agent ›
+**Channels** › Messenger › **Create a connect link** and sends the link. The customer:
+
+1. Opens `/connect/messenger?token=…` (no Lumora account). The page shows the workspace and the agent and changes
+   nothing.
+2. Selects **Continue with Facebook**, signs in and gives Lumora access to their Pages.
+3. Comes back to `/connect/messenger/callback`, picks **one** Page from the list (search, up to `ConnectMaxPages`) and
+   confirms. Lumora reads the Page token, subscribes the Page to the webhook and attaches it to the agent.
+
+The admin who made the link gets a bell notification (kind `channelConnected`) that opens the agent's Channels tab.
+Pasting a token still works.
+
+### Rules
+
+- **One Messenger Page per agent**, for links and for pasting. The agent is locked (a PostgreSQL advisory lock) while
+  the rule is checked and the Page saved; there is no unique index. Telegram is unchanged.
+- **Reconnecting**: when the agent already has a Page, a link only accepts that Page and replaces its token; its
+  conversations, handoff department and on/off state stay. Pasting the same Page for the same agent does the same.
+  Another Page gives `CHANNEL_PAGE_MISMATCH` (link) or `CHANNEL_AGENT_HAS_PAGE` (paste).
+- A Page that answers for another agent gives `CHANNEL_ALREADY_CONNECTED`, without saying which agent or workspace.
+- A link is single-use, lasts `ConnectLinkHours` (72), and can be revoked. Each agent has at most one active link: a
+  new link revokes the old one, and expired or revoked links are deleted at the same time (no background job). A link
+  is marked used only when a Page is connected, in the same transaction, and only while it is still unused, so a
+  Facebook error or a cancelled sign-in leaves it usable.
+- The channel's owner is the admin who made the link. When the link is used, Lumora checks again that this person is
+  still an active member allowed to manage channels and that the agent is not archived. Every unusable link gets the
+  same answer, `CHANNEL_LINK_INVALID`.
+
+### Security
+
+- Only the SHA-256 of the link's token (32 random bytes, base64url) is stored. The address is shown once.
+- The public endpoints are POSTs with the token in the body. They are anonymous, `no-store`, and limited by the
+  `channelConnect` policy (30 per minute per IP, `RateLimits:channelConnect:PermitLimit`).
+- The Facebook `state` and the Page `selection` are sealed with Data Protection and carry a purpose, the link id and
+  an expiry (`ConnectSignInMinutes`, 15). The long-lived user token travels only inside the sealed selection. Page
+  tokens are read again on `/select` and never returned.
+- The redirect URI is fixed: `{PublicWebBaseUrl}/connect/messenger/callback`. Pages are read with
+  `/me/accounts?fields=id,name,tasks`, following `paging.cursors.after` on an address Lumora builds itself, never
+  Facebook's `next` link.
+- A Page needs the `MESSAGING` and `MODERATE` tasks; others are listed with a reason (`missingTasks`,
+  `notReconnectPage`, `alreadyConnected`) and cannot be chosen.
+- If saving fails after a new Page was subscribed, the Page is unsubscribed, except when it answers for an agent.
+- The HTTP client has no request logging; only the HTTP status and Facebook's error code are logged. Audit entries
+  (`ChannelConnectLinkCreated`, `ChannelConnectLinkRevoked`, `ChannelConnectedByLink`) hold no token.
+
+### API
+
+| Who | Call | Answer |
+| --- | --- | --- |
+| Admin (`CAN_MANAGE_AGENT_CHANNELS`) | `POST api/agents/{agentId}/channels/connect-links` | `{ id, url, expiresAt }` |
+| Admin | `GET api/agents/{agentId}/channels/connect-links` | The active link, if any, without its address |
+| Admin | `DELETE api/agents/{agentId}/channels/connect-links/{linkId}` | Revoked |
+| Customer | `POST api/channels/messenger/connect/describe` `{ token }` | Workspace, agent, expiry, Page to reconnect |
+| Customer | `POST …/start` `{ token }` | `authorizeUrl` for Facebook's dialog |
+| Customer | `POST …/complete` `{ token, code, state }` | Sealed `selection` and the Pages |
+| Customer | `POST …/select` `{ token, selection, pageId }` | The connected Page's name |
+
+New errors: `CHANNEL_LINK_INVALID`, `CHANNEL_LINK_NOT_CONFIGURED`, `CHANNEL_CONNECT_EXPIRED`, `CHANNEL_FACEBOOK_FAILED`,
+`CHANNEL_NO_PAGES`, `CHANNEL_PAGE_NOT_ALLOWED`, `CHANNEL_PAGE_MISMATCH`, `CHANNEL_AGENT_HAS_PAGE`.
+
+### Settings (`Channels` section)
+
+| Setting | Default | Use |
+| --- | --- | --- |
+| `MessengerAppId` | none | The Meta app's id. Links are offered only when it is set (with the app secret and verify token). |
+| `MessengerLoginConfigId` | none | The "Facebook Login for Business" configuration. Without it, `MessengerLoginScopes` are asked. |
+| `MessengerLoginScopes` | `pages_show_list,pages_manage_metadata,pages_messaging` | |
+| `FacebookDialogBaseUrl` | `https://www.facebook.com` | Changed only for tests against a fake Facebook. |
+| `PublicWebBaseUrl` | `Email:PublicWebBaseUrl` | The web app's address, for the link and the redirect URI. |
+| `ConnectLinkHours` | 72 | |
+| `ConnectSignInMinutes` | 15 | |
+| `ConnectMaxPages` | 500 | |
+
+`GET api/channels/setup` also returns `messengerConnectLinkAvailable` and `messengerRedirectUri`. The app secret is
+`MessengerAppSecret`, shared with the webhook; the sign-in app of `ExternalAuth` is not used. `GraphApiVersion` is now
+`v26.0` (v21.0 stops working in January 2027).
+
+### Not tested against Facebook
+
+The tests use a fake Graph API. A real sign-in with "Facebook Login for Business", a Business Manager account with many
+Pages, and App Review were not run.
+
 ## How a message flows
 
 1. The app calls the webhook:
@@ -68,7 +152,10 @@ needs a paid OA plan.
    - Subscribe to `messages`, `messaging_postbacks` and `message_echoes`.
    - Using it with customers who are not app testers needs Meta's App Review for `pages_messaging`, and business
      verification. Allow days for this.
-5. **Database**: the migration `AgentChannels` adds the three tables and the two permissions:
+5. **Connect links**: see the settings above, add the redirect URI to the Meta app, and create the "Facebook Login for
+   Business" configuration.
+6. **Database**: the migration `AgentChannels` adds the three tables and the two permissions; `ChannelConnectLinks` adds
+   the links table:
    - Ads: applied locally.
    - Language: created, not applied.
    - Regenerate the prod schema script.
@@ -77,6 +164,9 @@ needs a paid OA plan.
 
 - `tests/Lumora.Core.Tests/ChannelServiceTests.cs`: connect, webhooks, signature, the reply worker, handoff, inbox,
   and the 24-hour window.
+- `tests/Lumora.Core.Tests/ChannelConnectLinkTests.cs`: connect links (hash only, one answer for unusable links,
+  revoking, tenant isolation, sealed state and selection, paging to 250 Pages and the cap, reconnecting, one Page per
+  agent, two people finishing at once) and the Graph client against a fake handler.
 - `dev-tools/e2e/lumora-ads/channels/channels-e2e.mjs`: live UI and API, against `fake-apps.py`, which stands in for
   Telegram and the Graph API.
 
