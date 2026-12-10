@@ -1,3 +1,10 @@
+# [1.2.0](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.1.3...v1.2.0) (2026-12-10)
+
+
+### Features
+
+* **channels:** connect links for customers' own Facebook Pages ([a22d3ba](https://github.com/TrungPQ15/lumora-core-platform/commit/a22d3ba3c729c1284757203a4721f636c92e6864))
+
 ## [1.1.3](https://github.com/TrungPQ15/lumora-core-platform/compare/v1.1.2...v1.1.3) (2026-12-09)
 
 
