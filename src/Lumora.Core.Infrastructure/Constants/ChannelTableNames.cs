@@ -6,4 +6,5 @@ public static class ChannelTableNames
     public const string Channels = "AgentChannels";
     public const string Conversations = "ChannelConversations";
     public const string Messages = "ChannelMessages";
+    public const string ConnectLinks = "ChannelConnectLinks";
 }

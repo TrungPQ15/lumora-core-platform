@@ -6,8 +6,10 @@ using Lumora.Core.Application.Features.Channels;
 using Lumora.Core.Application.Features.Tenants.Errors;
 using Lumora.Core.Application.Interfaces;
 using Lumora.Core.Domain.Constants;
+using Lumora.Core.Application.Common;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace Lumora.Core.Api.Features.Channels.Controllers;
 
@@ -60,6 +62,82 @@ public sealed class AgentChannelsController(IAgentChannelService channels, ICurr
         var result = await channels.DeleteAsync(tenantId, agentId, channelId, cancellationToken);
         return result.IsSuccess ? NoContent() : this.ToErrorResult(result.Error!);
     }
+}
+
+/// <summary>
+/// Connect links (2026-12-10): a link the customer opens to connect their own Facebook Page to the agent. The address
+/// is returned once, when the link is made; a new link revokes the previous one.
+/// </summary>
+[ApiController]
+[Authorize(Policy = Permissions.Agent.ManageChannels)]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[Route(ApiRoutes.AgentChannelConnectLinks)]
+public sealed class AgentChannelConnectLinksController(IChannelConnectLinkService links, ICurrentUser currentUser) : ControllerBase
+{
+    [HttpPost]
+    [EndpointSummary("Make a link the customer opens to connect their Facebook Page (revokes the previous one)")]
+    public async Task<ActionResult<ChannelConnectLinkCreated>> Create(Guid agentId, CancellationToken cancellationToken)
+    {
+        if (currentUser.UserId is not Guid userId) return this.UnauthorizedError();
+        if (currentUser.TenantId is not Guid tenantId) return this.ToErrorResult<ChannelConnectLinkCreated>(TenantErrors.MembershipRequired);
+        var result = await links.CreateLinkAsync(tenantId, userId, agentId, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.ToErrorResult<ChannelConnectLinkCreated>(result.Error!);
+    }
+
+    [HttpGet]
+    [EndpointSummary("The link still waiting for the customer, if any (without its address)")]
+    public async Task<ActionResult<IReadOnlyList<ChannelConnectLinkResponse>>> List(Guid agentId, CancellationToken cancellationToken)
+    {
+        if (currentUser.TenantId is not Guid tenantId)
+            return this.ToErrorResult<IReadOnlyList<ChannelConnectLinkResponse>>(TenantErrors.MembershipRequired);
+        var result = await links.ListLinksAsync(tenantId, agentId, cancellationToken);
+        return result.IsSuccess ? Ok(result.Value) : this.ToErrorResult<IReadOnlyList<ChannelConnectLinkResponse>>(result.Error!);
+    }
+
+    [HttpDelete("{linkId:guid}")]
+    [EndpointSummary("Revoke a link")]
+    public async Task<IActionResult> Revoke(Guid agentId, Guid linkId, CancellationToken cancellationToken)
+    {
+        if (currentUser.UserId is not Guid userId) return this.UnauthorizedError();
+        if (currentUser.TenantId is not Guid tenantId) return this.ToErrorResult(TenantErrors.MembershipRequired);
+        var result = await links.RevokeLinkAsync(tenantId, userId, agentId, linkId, cancellationToken);
+        return result.IsSuccess ? NoContent() : this.ToErrorResult(result.Error!);
+    }
+}
+
+/// <summary>
+/// The customer's side of a connect link, without signing in to Lumora (2026-12-10). Every call is a POST with the
+/// link's token in the body, so it stays out of addresses and logs; opening the page changes nothing. No Facebook token
+/// is ever returned: the sign-in and the list of Pages travel sealed by the server.
+/// </summary>
+[ApiController]
+[AllowAnonymous]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+[EnableRateLimiting(RateLimitPolicies.ChannelConnect)]
+[Route(ApiRoutes.MessengerConnect)]
+public sealed class MessengerConnectController(IChannelConnectLinkService links) : ControllerBase
+{
+    [HttpPost("describe")]
+    [EndpointSummary("The workspace and agent a link connects to")]
+    public async Task<ActionResult<ChannelConnectDescription>> Describe(ChannelConnectTokenRequest request,
+        CancellationToken cancellationToken) => Respond(await links.DescribeLinkAsync(request, cancellationToken));
+
+    [HttpPost("start")]
+    [EndpointSummary("The Facebook sign-in address")]
+    public async Task<ActionResult<ChannelConnectStart>> Start(ChannelConnectTokenRequest request, CancellationToken cancellationToken) =>
+        Respond(await links.StartLinkAsync(request, cancellationToken));
+
+    [HttpPost("complete")]
+    [EndpointSummary("Finish the Facebook sign-in and list the Pages")]
+    public async Task<ActionResult<ChannelConnectPages>> Complete(ChannelConnectCompleteRequest request,
+        CancellationToken cancellationToken) => Respond(await links.CompleteLinkAsync(request, cancellationToken));
+
+    [HttpPost("select")]
+    [EndpointSummary("Connect the chosen Page to the agent")]
+    public async Task<ActionResult<ChannelConnectResult>> Select(ChannelConnectSelectRequest request,
+        CancellationToken cancellationToken) => Respond(await links.SelectLinkPageAsync(request, cancellationToken));
+
+    private ActionResult<T> Respond<T>(Result<T> result) => result.IsSuccess ? Ok(result.Value) : this.ToErrorResult<T>(result.Error!);
 }
 
 /// <summary>

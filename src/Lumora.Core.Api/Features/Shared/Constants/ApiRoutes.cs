@@ -222,6 +222,8 @@ public class ApiRoutes
     /// <summary>Messaging channels (2026-12-07): an agent's channels, the apps' webhooks and the customer inbox.</summary>
     public const string AgentChannels = Prefix + "/agents/{agentId:guid}/channels";
     public const string ChannelSetup = Prefix + "/channels/setup";
+    public const string AgentChannelConnectLinks = AgentChannels + "/connect-links";
+    public const string MessengerConnect = Prefix + "/channels/messenger/connect";
     // The same paths are given to the apps (ChannelWebhookRoutes), so they are defined once.
     public const string TelegramWebhook =
         Lumora.Core.Application.Features.Channels.ChannelWebhookRoutes.Telegram + "/{channelId:guid}";

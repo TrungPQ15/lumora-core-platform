@@ -17,6 +17,7 @@ part lists what the owner must set or do at deploy time, because code cannot do 
 | Department audit | Create, edit, delete, add members, move a member and remove a member are written to the audit log, with the department name. The audit list now returns `entityName` (only the metadata's `name`, at most 120 characters; the rest of the metadata stays withheld) and the page shows it in place of an id fragment. | `DepartmentService`, `AuditLogReader` |
 | Photo metadata | Avatars, logos, chat and group images are stored without GPS, camera and other hidden details; colour profile and JPEG rotation stay. | `ImageMetadata`, see [file-upload-security.md](file-upload-security.md) |
 | Messaging channels | Agents answer customers on Telegram and Messenger, with handoff to the customer inbox. New tables, 2 permissions, the `channel-replies` queue and anonymous, signed webhooks. | [agent-channels.md](agent-channels.md) |
+| Channel connect links | An admin sends a link; the customer signs in with Facebook and picks their Page, which is attached to the agent. One Page per agent (link and paste). New table `ChannelConnectLinks`, anonymous `api/channels/messenger/connect/*` endpoints behind the `channelConnect` limit (30 per minute per IP), and the Graph API moves from v21.0 to v26.0. | [agent-channels.md](agent-channels.md#connect-links) |
 | Product wording | Ads web overrides the remaining Core strings written for the learning product (plans subtitle, help categories, dashboard, role descriptions and others); the guard test now also catches "learning", a bare "học", "tutor" and "schools". The welcome notification no longer says "learning workspace". | `lumora-ads-web/src/ads/i18n`, `NotificationService` |
 | GitHub token | The package token written into `nuget.config` (Ads, Language) and `.yarnrc.yml` (Ads web, Language web, Ads extension) is replaced by `GH_PACKAGES_TOKEN` from the environment, like the other repositories. | those files |
 | Error codes and settings | Every server error has its own code; the web words it in the reader's language. Sign-in errors changed code (status unchanged). New optional settings, defaults as before: `Auth:DeviceTrust:IdleDays`, `Billing:Reminders:*`, `Jobs:HistoryKeepDays`, `Jobs:MaxParallelRuns`, `Messaging:ConcurrentCallsPerQueue`, `Billing:BankTransfer:QrImageBaseUrl`/`QrTemplate`. `JobRuns` gains `OutputKind` and `OutputCount` (Ads migration `JobRunOutputKind`). | [hardcode-audit.md](hardcode-audit.md) |
@@ -64,6 +65,12 @@ department changes cannot grant more than the caller holds (`IAuthorityGuard`); 
      `Channels--MessengerVerifyToken`.
    - Apply the `AgentChannels` migration.
    - Messenger for real customers needs Meta App Review (`pages_messaging`).
+   - **Connect links**: apply the `ChannelConnectLinks` migration on its own (check `__EFMigrationsHistory` first; stop
+     if other migrations are pending). Set `Channels--MessengerAppId`, `Channels--MessengerLoginConfigId` and, when the
+     web address differs from `Email--PublicWebBaseUrl`, `Channels--PublicWebBaseUrl`; restart the API. In the Meta
+     app, add `https://<web>/connect/messenger/callback` as a valid OAuth redirect URI and create a "Facebook Login for
+     Business" configuration (User access token; Pages; `pages_show_list`, `pages_manage_metadata`,
+     `pages_messaging`). After deploying, check that the existing Messenger webhook still answers.
 9. **Dependency audit** (needs `GH_PACKAGES_TOKEN`, so it could not run here):
    `dotnet list package --vulnerable --include-transitive` in each .NET repository and `yarn npm audit --all` in each web
    repository.

@@ -328,7 +328,7 @@ public sealed class ChannelServiceTests
                 MessengerVerifyToken = messenger ? "verify-me" : null
             };
             Service = new ChannelService(Db, Platform, new AgentChatCommandServiceFactory.TestSecrets(), Options.Create(settings),
-                Responder, directory, TimeProvider.System, NullLogger<ChannelService>.Instance);
+                Responder, directory, new Phase12Tests.NoAudit(), TimeProvider.System, NullLogger<ChannelService>.Instance);
         }
 
         public async Task<AgentChannelEntity> ConnectTelegramAsync()
@@ -367,6 +367,12 @@ public sealed class ChannelServiceTests
             Sent.Add((recipientId, text));
             return Task.FromResult(new ChannelSendResult(true));
         }
+
+        public Task<string?> ExchangeFacebookCodeAsync(string code, string redirectUri, CancellationToken cancellationToken) =>
+            Task.FromResult<string?>(null);
+
+        public Task<FacebookPageList?> ListFacebookPagesAsync(string userToken, int max, bool withTokens,
+            CancellationToken cancellationToken) => Task.FromResult<FacebookPageList?>(null);
     }
 
     private sealed class FakeResponder : IChannelAgentResponder
