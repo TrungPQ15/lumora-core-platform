@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Branch rules for every Lumora repository (docs/github-branch-rules.md). Run by the owner, on a machine where
-# `gh auth login` was done with the owner's account:  bash scripts/github/apply-branch-rules.sh [--dry-run]
+# `gh auth login` was done with the owner's account:  bash scripts/github/apply-branch-rules.sh [--dry-run | --export]
+# --export rewrites scripts/github/rulesets/<repository>/lumora-<branch>.json, the same rulesets as files that can be
+# imported by hand (Settings > Rules > Rulesets > New ruleset > Import a ruleset).
 #
 # For each repository and each long-lived branch (develop, staging, main) it creates or updates the ruleset
 # "lumora-<branch>":
@@ -58,6 +60,9 @@ for repo in $REPOS; do
     fi
     if [ "$branch" = main ] && [[ " $PRODUCTS " == *" $repo "* ]]; then checks="$checks|$STAGING_DEPLOY"; fi
     body=$(ruleset "$repo" "$branch" "$checks" "$methods" "$bypass")
+    if [ "$DRY_RUN" = --export ]; then
+      mkdir -p "$(dirname "$0")/rulesets/$repo"; echo "$body" | jq . > "$(dirname "$0")/rulesets/$repo/lumora-$branch.json"; continue
+    fi
     if [ "$DRY_RUN" = --dry-run ]; then echo "== $repo $branch"; echo "$body" | jq -c '{name, bypass_actors, checks: [.rules[3].parameters.required_status_checks[].context], methods: .rules[2].parameters.allowed_merge_methods}'; continue; fi
     id=$(gh api "repos/$OWNER/$repo/rulesets" --jq ".[] | select(.name == \"lumora-$branch\") | .id" 2>/dev/null || true)
     if [ -n "$id" ]; then

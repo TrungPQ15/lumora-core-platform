@@ -39,5 +39,9 @@ bash scripts/github/apply-branch-rules.sh --dry-run   # shows what each ruleset 
 bash scripts/github/apply-branch-rules.sh
 ```
 
+The same rulesets are in [`scripts/github/rulesets`](../scripts/github/rulesets), one file per repository and branch,
+for creating them by hand: in each repository, Settings › Rules › Rulesets › New ruleset ▾ › Import a ruleset, then pick
+that repository's files. After changing the script, regenerate them with `--export`.
+
 Run it again whenever a repository's CI check names change. Automatic deletion of merged head branches is already on
 in every repository (Settings › General › Pull Requests).
