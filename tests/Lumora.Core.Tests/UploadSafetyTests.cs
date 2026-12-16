@@ -64,6 +64,29 @@ public sealed class UploadSafetyTests
     [InlineData("fake.pdf", "application/pdf", "not a pdf", false)]              // bytes are not a PDF
     [InlineData("real.pdf", "application/pdf", "%PDF-1.7 body", true)]
     [InlineData("doc.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "plain text", false)]
+    [InlineData("menu.csv", "text/csv", "Dish,Price", true)]
+    [InlineData("menu.json", "application/json", "{\"dish\":\"pho\"}", true)]
+    [InlineData("guide.markdown", "text/markdown", "# Bikes", true)]
+    [InlineData("menu.jpg", "image/jpeg", "not an image", false)]                 // bytes are not a JPEG
+    [InlineData("slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", "plain text", false)]
     public void Knowledge_files_must_be_what_they_say(string name, string type, string content, bool expected) =>
         Assert.Equal(expected, AgentKnowledgeFileCommandService.MatchesContent(name, type, Encoding.UTF8.GetBytes(content)));
+
+    [Theory]
+    [InlineData("guide.md", "", "text/markdown")]                          // Safari on iPhone sends no type
+    [InlineData("guide.md", "application/octet-stream", "text/markdown")]
+    [InlineData("Guide.MD", "text/x-markdown", "text/markdown")]
+    [InlineData("notes.txt", "text/plain; charset=utf-8", "text/plain")]
+    [InlineData("report.pdf", "application/octet-stream", "application/pdf")]
+    [InlineData("page.html", "text/html; charset=utf-8", "text/html")]     // not a knowledge type: still refused
+    [InlineData("archive", "application/zip", "application/zip")]
+    [InlineData("menu.JPG", "", "image/jpeg")]
+    [InlineData("menu.jpeg", "image/jpeg", "image/jpeg")]
+    [InlineData("menu.webp", "", "image/webp")]
+    [InlineData("prices.xlsx", "application/octet-stream", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")]
+    [InlineData("prices.csv", "application/vnd.ms-excel", "text/csv")]                     // Windows reports CSV as Excel
+    [InlineData("slides.pptx", "", "application/vnd.openxmlformats-officedocument.presentationml.presentation")]
+    [InlineData("data.json", "", "application/json")]
+    public void Knowledge_upload_type_follows_the_extension(string name, string declared, string expected) =>
+        Assert.Equal(expected, AgentKnowledgeFileCommandService.ContentTypeFor(name, declared));
 }

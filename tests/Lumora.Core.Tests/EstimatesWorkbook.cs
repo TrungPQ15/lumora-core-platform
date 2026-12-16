@@ -81,7 +81,11 @@ internal static class EstimatesWorkbook
         using (var archive = new ZipArchive(stream, ZipArchiveMode.Create, true))
             foreach (var (path, text) in entries)
             {
-                using var writer = new StreamWriter(archive.CreateEntry(path).Open());
+                // A fixed entry time keeps the bytes, and so the hash, the same on every call: with the clock's time,
+                // two calls on either side of a two-second boundary differed (a flaky hash test, 2026-12-16).
+                var entry = archive.CreateEntry(path);
+                entry.LastWriteTime = new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var writer = new StreamWriter(entry.Open());
                 writer.Write(text);
             }
         return stream.ToArray();
