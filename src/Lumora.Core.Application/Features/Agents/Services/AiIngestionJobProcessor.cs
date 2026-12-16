@@ -1,3 +1,4 @@
+using Lumora.Core.Application.Common.Constants;
 using Lumora.Core.Application.Features.Agents.Messages;
 using Lumora.Core.Application.Features.Agents.Interfaces;
 using Lumora.Core.Domain.Constants;
@@ -17,7 +18,10 @@ public sealed class AiIngestionJobProcessor(
     IFileRepository fileRepository,
     IAgentKnowledgeIndexingService knowledgeIndexingService,
     IUnitOfWork unitOfWork,
-    ILogger<AiIngestionJobProcessor> logger)
+    ILogger<AiIngestionJobProcessor> logger,
+    // Images in knowledge are read by the agent's model (2026-12-16); the usage recorder exists only in the API host.
+    Lumora.AI.Platform.Abstractions.Chat.IAgentChatRuntime? chatRuntime = null,
+    Lumora.Core.Application.Features.Agents.Usage.IAiFeatureUsageRecorder? usageRecorder = null)
     : IAiIngestionJobProcessor
 {
     public async Task ProcessAsync(
@@ -107,9 +111,13 @@ public sealed class AiIngestionJobProcessor(
                 // The file is the only record of where the bytes are.
                 var file = await fileRepository.GetAsync(knowledgeFile.TenantId, knowledgeFile.FileId, cancellationToken)
                     ?? throw new InvalidOperationException("The knowledge file's stored file was not found.");
+                // Spreadsheets and images are indexed as a text made from them, never as the provider file a chat
+                // attachment with the same bytes may already have.
+                var converted = KnowledgeFileContentTypes.IsTable(knowledgeFile.ContentType) ||
+                    KnowledgeFileContentTypes.IsImage(knowledgeFile.ContentType);
                 // The agent may already hold the same bytes (a staged chat attachment, another knowledge entry):
                 // index that provider file instead of uploading a second copy.
-                var providerFileId = file.ContentSha256 is { } hash
+                var providerFileId = !converted && file.ContentSha256 is { } hash
                     ? await fileRepository.FindProviderFileAsync(knowledgeFile.TenantId, knowledgeFile.AgentId, hash, file.ContentType, cancellationToken)
                     : null;
                 if (providerFileId is null)
@@ -117,7 +125,10 @@ public sealed class AiIngestionJobProcessor(
                     // The provider upload needs a seekable stream (multipart length and retries), so the blob's
                     // streaming download is buffered; knowledge files are already bounded by the upload request size.
                     await using var source = await BufferAsync(knowledgeFile, file, cancellationToken);
-                    providerFileId = await knowledgeIndexingService.UploadFileAsync(source, knowledgeFile.FileName, cancellationToken);
+                    var content = await KnowledgeFileContent.PrepareAsync(source.ToArray(), knowledgeFile.FileName,
+                        knowledgeFile.ContentType, ImageReading(binding, knowledgeFile), cancellationToken);
+                    await using var upload = new MemoryStream(content.Bytes, writable: false);
+                    providerFileId = await knowledgeIndexingService.UploadFileAsync(upload, content.FileName, cancellationToken);
                 }
                 knowledgeFile.ProviderFileId = providerFileId;
                 knowledgeFileRepository.Update(knowledgeFile);
@@ -152,6 +163,13 @@ public sealed class AiIngestionJobProcessor(
             throw;
         }
     }
+
+    private KnowledgeFileContent.ImageReading ImageReading(AgentProviderBindingEntity binding, AgentKnowledgeFileEntity knowledgeFile) =>
+        new(chatRuntime, binding.ModelDeploymentName, usageRecorder,
+            knowledgeFile.UploadedByUserId is { } userId
+                ? new Lumora.Core.Application.Features.Agents.Usage.AiFeatureUsageSource(knowledgeFile.TenantId, userId,
+                    knowledgeFile.AgentId, KnowledgeFileContent.ImageUsageFeature, knowledgeFile.Id)
+                : null);
 
     private async Task<MemoryStream> BufferAsync(AgentKnowledgeFileEntity knowledgeFile, FileEntity file, CancellationToken cancellationToken)
     {
