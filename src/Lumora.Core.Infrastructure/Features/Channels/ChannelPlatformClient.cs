@@ -134,13 +134,52 @@ public sealed partial class ChannelPlatformClient(
                 response = await http.SendAsync(request, cancellationToken);
             }
             using (response)
-                return response.IsSuccessStatusCode ? new(true) : new(false, $"HTTP {(int)response.StatusCode}");
+            {
+                if (response.IsSuccessStatusCode) return new(true);
+                var error = await SendErrorAsync(kind, response, cancellationToken);
+                logger.LogWarning("Channel send failed. Kind={Kind}, Status={Status}, PlatformCode={PlatformCode}, PlatformSubcode={PlatformSubcode}",
+                    kind, (int)response.StatusCode, error.Code, error.Subcode);
+                return new(false, error.Summary);
+            }
         }
         catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
         {
             return new(false, exception.GetType().Name);
         }
     }
+
+    // 2026-12-16: a staff reply on Messenger failed with only "HTTP 400" to go on. Facebook's error code and subcode (and
+    // Telegram's error_code) name the reason; they are numbers, so they are logged and kept on the message. The error's
+    // message text is not kept: it can quote the customer's or the Page's data.
+    private static async Task<(string? Code, string? Subcode, string Summary)> SendErrorAsync(ChannelKind kind,
+        HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        string? code = null, subcode = null;
+        try
+        {
+            using var body = await ReadAsync(response, cancellationToken);
+            if (body?.RootElement is { ValueKind: JsonValueKind.Object } root)
+            {
+                if (kind == ChannelKind.Telegram)
+                    code = Number(root, "error_code");
+                else if (root.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
+                    (code, subcode) = (Number(error, "code"), Number(error, "error_subcode"));
+            }
+        }
+        catch (JsonException)
+        {
+            // An unreadable body leaves the HTTP status alone.
+        }
+        var platform = kind == ChannelKind.Telegram ? "Telegram" : "Facebook";
+        var summary = $"HTTP {(int)response.StatusCode}" +
+            (code is null ? string.Empty : $", {platform} code {code}" + (subcode is null ? string.Empty : $"/{subcode}"));
+        return (code, subcode, summary);
+    }
+
+    private static string? Number(JsonElement element, string name) =>
+        element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out var number)
+            ? number.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            : null;
 
     // ---- Facebook Login for connect links (2026-12-10). Only the HTTP status and Facebook's error code are logged. ----
 

@@ -23,11 +23,19 @@ Conventional Commits:
 - A breaking change increments the major version.
 - Other commit types do not create a release by default.
 
-Each release uses one version for all five packages, updates
-`Directory.Build.props` and `CHANGELOG.md`, creates a `vX.Y.Z` GitHub release,
-and publishes the `.nupkg` files using the workflow's `GITHUB_TOKEN`. The
+Each release uses one version for all five packages, creates a `vX.Y.Z` GitHub
+release with the notes, and publishes the `.nupkg` files using the workflow's `GITHUB_TOKEN`. The
 workflow requires `contents: write` and `packages: write`; no registry token is
 stored in this repository.
+
+Changes reach `main` only through pull requests: work branch -> `develop` ->
+`staging` -> `main` (the `lumora-main` ruleset requires a pull request and the
+checks). The release therefore pushes nothing to `main` (2026-12-16): the
+version is passed to `dotnet pack` and written into `Directory.Build.props` only
+in the release job's checkout, the tag records the released version, and the
+notes are on the GitHub Release. The version in the committed
+`Directory.Build.props` stays at the last committed value; `CHANGELOG.md` keeps
+the history up to 1.2.0.
 
 The `develop-ci.yml` and `main-pr-ci.yml` workflows call the shared
 `checks.yml`: its `checks / Build` job restores, format-checks, builds and scans
@@ -60,7 +68,6 @@ configuration; never commit them.
 
 Before the first release, confirm GitHub Actions is enabled, `main` is the
 release branch, the workflow token can write packages and release metadata, and
-repository rules allow the release workflow to push the version and changelog
-commit. Review package contents and repository visibility. This setup does not
+the release flow above (the release pushes only its tag). Review package contents and repository visibility. This setup does not
 publish a package until the release workflow runs on `main` and
 `semantic-release` finds releasable commits; never publish to a public feed.
