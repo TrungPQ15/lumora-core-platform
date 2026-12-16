@@ -37,7 +37,7 @@ public sealed class AgentKnowledgeFileCommandService(
     {
         command = command with
         {
-            ContentType = NormalizeContentType(command.ContentType)
+            ContentType = ContentTypeFor(command.FileName, command.ContentType)
         };
 
         var validation = await validator.ValidateAsync(command, cancellationToken);
@@ -207,19 +207,19 @@ public sealed class AgentKnowledgeFileCommandService(
         return buffer.Length == declaredSize ? buffer.ToArray() : null;
     }
 
-    private static readonly Dictionary<string, string> KnowledgeExtensions = new(StringComparer.OrdinalIgnoreCase)
-    {
-        [KnowledgeFileContentTypes.Pdf] = ".pdf",
-        [KnowledgeFileContentTypes.PlainText] = ".txt",
-        [KnowledgeFileContentTypes.Markdown] = ".md",
-        [KnowledgeFileContentTypes.WordDocument] = ".docx"
-    };
-
     /// <summary>The extension belongs to the declared type and the bytes really are that type.</summary>
     public static bool MatchesContent(string fileName, string contentType, byte[] bytes) =>
-        KnowledgeExtensions.TryGetValue(contentType, out var extension) &&
-        string.Equals(Path.GetExtension(fileName), extension, StringComparison.OrdinalIgnoreCase) &&
+        KnowledgeFileContentTypes.Extensions.TryGetValue(contentType, out var extensions) &&
+        extensions.Contains(Path.GetExtension(fileName), StringComparer.OrdinalIgnoreCase) &&
         ChatAttachmentRules.ValidContent(bytes, contentType.ToLowerInvariant());
+
+    /// <summary>
+    /// The type the file name's extension stands for, else the browser's declared type. Production 2026-12-16:
+    /// Safari on iPhone sends a .md file without text/markdown (an empty or generic type), so a Markdown upload was
+    /// refused as an unsupported type. The bytes are still checked against the type in <see cref="MatchesContent"/>.
+    /// </summary>
+    public static string ContentTypeFor(string? fileName, string? declaredContentType) =>
+        KnowledgeFileContentTypes.ForFileName(fileName) ?? NormalizeContentType(declaredContentType ?? "");
 
     private static string NormalizeContentType(string contentType) =>
         contentType.Split(';', 2)[0].Trim();

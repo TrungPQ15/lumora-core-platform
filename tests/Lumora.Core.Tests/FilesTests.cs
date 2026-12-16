@@ -99,6 +99,8 @@ public sealed class FilesTests
         }
 
         public RecordingIndexing Indexing { get; } = new();
+        // Reads images put in knowledge (2026-12-16).
+        public Lumora.AI.Platform.Abstractions.Chat.IAgentChatRuntime? Runtime { get; init; }
 
         // Runs the ingestion messages published so far through the worker's processor.
         public async Task IngestAsync()
@@ -112,6 +114,7 @@ public sealed class FilesTests
                     AgentId = Agent.Id,
                     Provider = AgentProviderNames.MicrosoftFoundry,
                     ProviderVectorStoreId = "vs-1",
+                    ModelDeploymentName = "model-1",
                     Status = AgentProviderBindingStatus.Ready,
                     IsActive = true
                 });
@@ -121,7 +124,7 @@ public sealed class FilesTests
             {
                 await new AiIngestionJobProcessor(new IngestionJobRepository(Db), new AgentKnowledgeFileRepository(Db),
                     new AgentProviderBindingRepository(Db), Storage, TestFiles.Repository(Db), Indexing, new UnitOfWork(Db),
-                    NullLogger<AiIngestionJobProcessor>.Instance).ProcessAsync(message, default);
+                    NullLogger<AiIngestionJobProcessor>.Instance, Runtime).ProcessAsync(message, default);
                 Db.ChangeTracker.Clear();
             }
             Published.Clear();
@@ -141,11 +144,15 @@ public sealed class FilesTests
     internal sealed class RecordingIndexing : IAgentKnowledgeIndexingService
     {
         public List<string> Uploaded { get; } = [];
+        public List<string> UploadedText { get; } = [];
         public List<(string VectorStore, string File)> Indexed { get; } = [];
 
         public Task<string> UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
         {
             Uploaded.Add(fileName);
+            using var copy = new MemoryStream();
+            content.CopyTo(copy);
+            UploadedText.Add(Encoding.UTF8.GetString(copy.ToArray()));
             return Task.FromResult($"knowledge-{fileName}");
         }
 
@@ -317,7 +324,8 @@ public sealed class FilesTests
     public async Task Promotion_checks_the_file_type_and_ownership()
     {
         var setup = new Setup();
-        var workbook = await setup.VerifiedAsync(EstimatesWorkbook.FileName, ChatAttachmentRules.ExcelContentType, EstimatesWorkbook.Create());
+        // Spreadsheets and images became knowledge types on 2026-12-16; a web page still is not one.
+        var workbook = await setup.VerifiedAsync("page.html", "text/html", Encoding.UTF8.GetBytes("<p>Rebar prices</p>"));
         Assert.Equal(AgentKnowledgeFileErrors.UnsupportedKnowledgeType, (await setup.Knowledge().PromoteChatAttachmentAsync(
             new PromoteChatAttachmentCommand(setup.Agent.TenantId, setup.UserId, setup.Agent.Id, workbook.Id), default)).Error);
         Assert.Equal(AgentChatErrors.AttachmentNotFound, (await setup.Knowledge().PromoteChatAttachmentAsync(
@@ -342,6 +350,63 @@ public sealed class FilesTests
         using var wrongSize = new MemoryStream(Notes);
         Assert.Equal(AgentKnowledgeFileErrors.InvalidUpload, (await setup.Knowledge().UploadAsync(new(setup.Agent.TenantId, setup.Agent.Id,
             setup.UserId, "rules.txt", "text/plain", Notes.Length + 1, wrongSize, null), default)).Error);
+    }
+
+    [Fact]
+    public async Task Spreadsheets_and_images_in_knowledge_are_indexed_as_text_made_from_them()
+    {
+        var runtime = new ImageRuntime("Pho bo | 50.000d");
+        var setup = new Setup { Runtime = runtime };
+        var csv = Encoding.UTF8.GetBytes("Dish,Price\nPho bo,50000\n");
+        byte[] png = [137, 80, 78, 71, 13, 10, 26, 10, 0, 0, 0, 13];
+        // Safari on iPhone sends no type or a generic one: the extension decides.
+        foreach (var (name, type, bytes) in new[]
+                 {
+                     ("menu.csv", "", csv), ("menu.png", "application/octet-stream", png), ("guide.md", "", Notes),
+                     ("prices.xlsx", "application/octet-stream", EstimatesWorkbook.Create())
+                 })
+        {
+            using var content = new MemoryStream(bytes);
+            var uploaded = await setup.Knowledge().UploadAsync(new(setup.Agent.TenantId, setup.Agent.Id, setup.UserId, name, type,
+                bytes.Length, content, null), default);
+            Assert.True(uploaded.IsSuccess, uploaded.Error?.Message);
+        }
+        await setup.IngestAsync();
+
+        Assert.Equal(["menu.csv.txt", "menu.png.txt", "guide.md", "prices.xlsx.txt"], setup.Indexing.Uploaded);
+        Assert.Equal("Spreadsheet: menu.csv\n\nSheet: menu\nDish,Price\r\nPho bo,50000\r\n", setup.Indexing.UploadedText[0]);
+        Assert.Equal("Image: menu.png\n\nPho bo | 50.000d\n", setup.Indexing.UploadedText[1]);
+        Assert.Equal(Encoding.UTF8.GetString(Notes), setup.Indexing.UploadedText[2]);
+        Assert.Contains("Sheet: Projects\nCode,Project,Office code", setup.Indexing.UploadedText[3]);
+        var request = Assert.Single(runtime.Requests);
+        Assert.Equal(("model-1", "image/png", "menu.png"),
+            (request.ModelDeploymentName, request.Attachments!.Single().ContentType, request.Attachments!.Single().FileName));
+        Assert.Equal(["conversation-1"], runtime.Deleted);
+        Assert.All(await setup.Db.AgentKnowledgeFile.ToListAsync(), item => Assert.Equal(KnowledgeFileStatus.Indexed, item.Status));
+    }
+
+    private sealed class ImageRuntime(string answer) : Lumora.AI.Platform.Abstractions.Chat.IAgentChatRuntime
+    {
+        public List<Lumora.AI.Platform.Abstractions.Chat.FoundryChatRequest> Requests { get; } = [];
+        public List<string> Deleted { get; } = [];
+
+        public async IAsyncEnumerable<Lumora.AI.Platform.Abstractions.Chat.AiChatStreamEvent> StreamAsync(
+            Lumora.AI.Platform.Abstractions.Chat.FoundryChatRequest request,
+            [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken cancellationToken)
+        {
+            Requests.Add(request);
+            await Task.Yield();
+            yield return new(ProviderConversationId: "conversation-1", IsStarted: true);
+            yield return new(Text: answer);
+            yield return new(IsCompleted: true, InputTokenCount: 900, OutputTokenCount: 20);
+        }
+
+        public Task<Lumora.AI.Platform.Abstractions.Results.AiResult> DeleteConversationAsync(
+            string providerConversationId, CancellationToken cancellationToken)
+        {
+            Deleted.Add(providerConversationId);
+            return Task.FromResult(Lumora.AI.Platform.Abstractions.Results.AiResult.Success());
+        }
     }
 
     [Fact]
