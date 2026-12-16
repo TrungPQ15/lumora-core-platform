@@ -324,7 +324,8 @@ public sealed class FilesTests
     public async Task Promotion_checks_the_file_type_and_ownership()
     {
         var setup = new Setup();
-        var workbook = await setup.VerifiedAsync(EstimatesWorkbook.FileName, ChatAttachmentRules.ExcelContentType, EstimatesWorkbook.Create());
+        // Spreadsheets and images became knowledge types on 2026-12-16; a web page still is not one.
+        var workbook = await setup.VerifiedAsync("page.html", "text/html", Encoding.UTF8.GetBytes("<p>Rebar prices</p>"));
         Assert.Equal(AgentKnowledgeFileErrors.UnsupportedKnowledgeType, (await setup.Knowledge().PromoteChatAttachmentAsync(
             new PromoteChatAttachmentCommand(setup.Agent.TenantId, setup.UserId, setup.Agent.Id, workbook.Id), default)).Error);
         Assert.Equal(AgentChatErrors.AttachmentNotFound, (await setup.Knowledge().PromoteChatAttachmentAsync(
