@@ -37,7 +37,7 @@ public sealed class AgentKnowledgeFileCommandService(
     {
         command = command with
         {
-            ContentType = NormalizeContentType(command.ContentType)
+            ContentType = ContentTypeFor(command.FileName, command.ContentType)
         };
 
         var validation = await validator.ValidateAsync(command, cancellationToken);
@@ -220,6 +220,19 @@ public sealed class AgentKnowledgeFileCommandService(
         KnowledgeExtensions.TryGetValue(contentType, out var extension) &&
         string.Equals(Path.GetExtension(fileName), extension, StringComparison.OrdinalIgnoreCase) &&
         ChatAttachmentRules.ValidContent(bytes, contentType.ToLowerInvariant());
+
+    /// <summary>
+    /// The type the file name's extension stands for, else the browser's declared type. Production 2026-12-16:
+    /// Safari on iPhone sends a .md file without text/markdown (an empty or generic type), so a Markdown upload was
+    /// refused as an unsupported type. The bytes are still checked against the type in <see cref="MatchesContent"/>.
+    /// </summary>
+    public static string ContentTypeFor(string? fileName, string? declaredContentType)
+    {
+        var extension = Path.GetExtension(fileName ?? "");
+        foreach (var (contentType, typeExtension) in KnowledgeExtensions)
+            if (string.Equals(typeExtension, extension, StringComparison.OrdinalIgnoreCase)) return contentType;
+        return NormalizeContentType(declaredContentType ?? "");
+    }
 
     private static string NormalizeContentType(string contentType) =>
         contentType.Split(';', 2)[0].Trim();

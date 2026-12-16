@@ -66,4 +66,15 @@ public sealed class UploadSafetyTests
     [InlineData("doc.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", "plain text", false)]
     public void Knowledge_files_must_be_what_they_say(string name, string type, string content, bool expected) =>
         Assert.Equal(expected, AgentKnowledgeFileCommandService.MatchesContent(name, type, Encoding.UTF8.GetBytes(content)));
+
+    [Theory]
+    [InlineData("guide.md", "", "text/markdown")]                          // Safari on iPhone sends no type
+    [InlineData("guide.md", "application/octet-stream", "text/markdown")]
+    [InlineData("Guide.MD", "text/x-markdown", "text/markdown")]
+    [InlineData("notes.txt", "text/plain; charset=utf-8", "text/plain")]
+    [InlineData("report.pdf", "application/octet-stream", "application/pdf")]
+    [InlineData("page.html", "text/html; charset=utf-8", "text/html")]     // not a knowledge type: still refused
+    [InlineData("archive", "application/zip", "application/zip")]
+    public void Knowledge_upload_type_follows_the_extension(string name, string declared, string expected) =>
+        Assert.Equal(expected, AgentKnowledgeFileCommandService.ContentTypeFor(name, declared));
 }
