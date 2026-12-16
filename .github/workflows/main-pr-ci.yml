@@ -1,12 +1,13 @@
 name: main-pr-ci
 
-# The release gate: pull requests into main. Merging needs "checks / Build" and
+# The release gate: pull requests into staging and main (develop -> staging -> main). Merging needs "checks / Build" and
 # "checks / Tests" to pass; make them required status checks in the branch rules
 # for main (Settings > Rules > Rulesets, or Settings > Branches).
 
 on:
   pull_request:
     branches:
+      - staging
       - main
 
 permissions:
