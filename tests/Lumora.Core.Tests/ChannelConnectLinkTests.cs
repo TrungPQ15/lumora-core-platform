@@ -389,6 +389,28 @@ public sealed class ChannelConnectLinkTests
     }
 
     [Fact]
+    public async Task A_refused_send_keeps_the_platform_error_code_but_not_its_message()
+    {
+        var facebook = Client(new FakeGraph(_ => new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent("""{"error":{"code":100,"error_subcode":2018001,"message":"No matching user found for Ana"}}""")
+        }));
+        var refused = await facebook.SendTextAsync(ChannelKind.Messenger, "page-token", "1234567", "98765", "Hello", default);
+        Assert.False(refused.Sent);
+        Assert.Equal("HTTP 400, Facebook code 100/2018001", refused.Error);
+
+        var telegram = Client(new FakeGraph(_ => new HttpResponseMessage(HttpStatusCode.Forbidden)
+        {
+            Content = new StringContent("""{"ok":false,"error_code":403,"description":"Forbidden: bot was blocked by the user"}""")
+        }));
+        var blocked = await telegram.SendTextAsync(ChannelKind.Telegram, "123456:" + new string('a', 35), "bot", "42", "Hello", default);
+        Assert.Equal("HTTP 403, Telegram code 403", blocked.Error);
+
+        var unreadable = Client(new FakeGraph(_ => new HttpResponseMessage(HttpStatusCode.BadGateway) { Content = new StringContent("<html>") }));
+        Assert.Equal("HTTP 502", (await unreadable.SendTextAsync(ChannelKind.Messenger, "page-token", "1234567", "98765", "Hello", default)).Error);
+    }
+
+    [Fact]
     public async Task The_client_reads_every_page_of_accounts_up_to_the_maximum_and_builds_each_address_itself()
     {
         var all = Enumerable.Range(0, 250).Select(index => new
