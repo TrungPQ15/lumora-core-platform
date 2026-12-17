@@ -18,7 +18,9 @@ SePay reads the merchant's bank account and POSTs every incoming transaction to 
   (`YYYY-MM-DD HH:mm:ss`, Vietnam time), `accountNumber`, `subAccount`, `code` (payment code SePay
   extracted, or null), `content` (raw memo), `transferType` (`in`/`out`), `transferAmount` (VND, positive),
   `accumulated`, `referenceCode`, `description`.
-- Authentication chosen per webhook; Lumora uses **API Key**: `Authorization: Apikey <key>`.
+- Authentication chosen per webhook. Lumora accepts **HMAC-SHA256** (recommended by SePay):
+  `X-SePay-Signature: sha256=<hex>` over `{X-SePay-Timestamp}.{raw body}` with the secret key (`whsec_…`),
+  and **API Key**: `Authorization: Apikey <key>`. Either one configured is enough (added 2026-12-17).
 - Success means HTTP 200/201 **and** body `{"success": true}`, within 8 seconds (one guide says 8, others
   30; plan for 8). With auto-retry on, SePay retries up to 7 times over about 33 minutes.
 - Payment code detection is configured in my.sepay.vn: prefix **`LMR`**, suffix 8 characters, letters
@@ -48,7 +50,10 @@ cau-hinh-ma-thanh-toan, tao-qr-va-form-thanh-toan) and sepay.vn/bang-gia.html, r
   `{"success": true}` for processed, duplicate, unmatched and outgoing transactions (nothing to retry) and
   401 for a wrong key.
 - **Configuration** (`Billing:BankTransfer`): `BankName` (VietQR short name), `AccountNumber`,
-  `AccountHolder`, `WebhookApiKey` (secret, never committed), `CodePrefix` (`LMR`), `ExpiryMinutes` (30).
+  `AccountHolder`, `WebhookSigningSecret` (SePay's HMAC secret key) and/or `WebhookApiKey` (secrets, never
+  committed, at least 16 characters), `CodePrefix` (`LMR`), `ExpiryMinutes` (30). A signed delivery's timestamp
+  must be within a day of now; replays inside that window are harmless because each transaction is stored once.
+  The webhook reads the raw body, since the signature covers it byte for byte.
   Admins switch the method on and set the rate in Pricing & promotions; it is offered only when the
   configuration is complete **and** the admin switch is on.
 - Learners see the QR, amount, account and memo with copy buttons and a countdown; the page polls the
@@ -79,7 +84,9 @@ cau-hinh-ma-thanh-toan, tao-qr-va-form-thanh-toan) and sepay.vn/bang-gia.html, r
 ## Going live (owner)
 
 1. Create a SePay account, link the bank account, set the payment code structure (`LMR`, 8, letters and digits).
-2. Add a webhook to `https://<api-host>/api/billing/bank-transfer/webhook`, type "money in", authentication
-   API Key, "only when a payment code exists", auto-retry on.
-3. Put the account details and the API key in the API's configuration (Key Vault in Azure).
+2. Add a webhook to `https://<api-host>/api/billing/bank-transfer/webhook`, type "money in", JSON,
+   "used for payment verification", "only when a payment code exists" filtered to `LMR`, authentication
+   HMAC-SHA256 (or API Key), auto-retry on.
+3. Put the account details and the secret key (`Billing--BankTransfer--WebhookSigningSecret`, or
+   `Billing--BankTransfer--WebhookApiKey` for API Key) in Key Vault, then restart the API.
 4. Turn the method on and set the rate in Pricing & promotions.

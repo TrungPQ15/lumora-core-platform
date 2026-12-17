@@ -1,6 +1,8 @@
 using Lumora.Core.Application.Features.Billing.Notifications;
+using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Lumora.Core.Application.Common;
 using Lumora.Core.Application.Constants;
@@ -200,11 +202,35 @@ public sealed class BankTransferService(
             VatOf(await priceResolver.GetSettingsAsync(payment.TenantId, cancellationToken))));
     }
 
-    public async Task<Result<BankTransferWebhookResult>> ProcessWebhookAsync(string? authorization,
-        SePayTransaction? transaction, string? correlationId, CancellationToken cancellationToken)
+    public Task<Result<BankTransferWebhookResult>> ProcessWebhookAsync(string? authorization,
+        SePayTransaction? transaction, string? correlationId, CancellationToken cancellationToken) =>
+        !Options.IsConfigured || !IsAuthorized(authorization, Options.WebhookApiKey)
+            ? Task.FromResult(Result<BankTransferWebhookResult>.Failure(BankTransferErrors.InvalidWebhookKey))
+            : RecordAsync(transaction, correlationId, cancellationToken);
+
+    public Task<Result<BankTransferWebhookResult>> ProcessWebhookAsync(SePayWebhookDelivery delivery,
+        string? correlationId, CancellationToken cancellationToken)
     {
-        if (!Options.IsConfigured || !IsAuthorized(authorization, Options.WebhookApiKey))
-            return Result<BankTransferWebhookResult>.Failure(BankTransferErrors.InvalidWebhookKey);
+        ArgumentNullException.ThrowIfNull(delivery);
+        if (!Options.IsConfigured || !IsAuthentic(delivery, Options, timeProvider.GetUtcNow()))
+            return Task.FromResult(Result<BankTransferWebhookResult>.Failure(BankTransferErrors.InvalidWebhookKey));
+
+        SePayTransaction? transaction;
+        try
+        {
+            transaction = JsonSerializer.Deserialize<SePayTransaction>(delivery.Body, WebhookJson);
+        }
+        catch (JsonException)
+        {
+            return Task.FromResult(Result<BankTransferWebhookResult>.Failure(BankTransferErrors.InvalidWebhookPayload));
+        }
+
+        return RecordAsync(transaction, correlationId, cancellationToken);
+    }
+
+    private async Task<Result<BankTransferWebhookResult>> RecordAsync(SePayTransaction? transaction,
+        string? correlationId, CancellationToken cancellationToken)
+    {
         if (transaction is null || transaction.Id <= 0 || transaction.TransferAmount <= 0 ||
             string.IsNullOrWhiteSpace(transaction.TransferType))
             return Result<BankTransferWebhookResult>.Failure(BankTransferErrors.InvalidWebhookPayload);
@@ -324,6 +350,38 @@ public sealed class BankTransferService(
 
         return null;
     }
+
+    /// <summary>
+    /// A delivery is authentic when it carries a valid HMAC-SHA256 signature for the configured signing secret or
+    /// the configured API key; either may be set, so switching SePay from one to the other needs no downtime.
+    /// </summary>
+    public static bool IsAuthentic(SePayWebhookDelivery delivery, BankTransferOptions options, DateTimeOffset now) =>
+        IsSigned(delivery.Signature, delivery.Timestamp, delivery.Body, options.WebhookSigningSecret, now) ||
+        IsAuthorized(delivery.Authorization, options.WebhookApiKey);
+
+    /// <summary>
+    /// Checks SePay's signature: <c>X-SePay-Signature: sha256=&lt;hex&gt;</c>, the HMAC-SHA256 of
+    /// <c>{X-SePay-Timestamp}.{raw body}</c> with the secret, compared in constant time. The timestamp (Unix seconds)
+    /// must be within <see cref="SignatureMaxAge"/> of now; a replay inside that window changes nothing, because each
+    /// transaction is recorded once.
+    /// </summary>
+    public static bool IsSigned(string? signature, string? timestamp, string body, string secret, DateTimeOffset now)
+    {
+        if (string.IsNullOrWhiteSpace(secret) || string.IsNullOrWhiteSpace(signature) ||
+            !long.TryParse(timestamp, NumberStyles.None, CultureInfo.InvariantCulture, out var seconds) ||
+            Math.Abs(now.ToUnixTimeSeconds() - seconds) > SignatureMaxAge.TotalSeconds)
+            return false;
+        var mac = HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret.Trim()),
+            Encoding.UTF8.GetBytes($"{timestamp}.{body}"));
+        var expected = Encoding.ASCII.GetBytes("sha256=" + Convert.ToHexStringLower(mac));
+        var actual = Encoding.ASCII.GetBytes(signature.Trim().ToLowerInvariant());
+        return CryptographicOperations.FixedTimeEquals(expected, actual);
+    }
+
+    /// <summary>How far a signed delivery's timestamp may be from now (SePay retries for about 33 minutes).</summary>
+    public static readonly TimeSpan SignatureMaxAge = TimeSpan.FromDays(1);
+
+    private static readonly JsonSerializerOptions WebhookJson = new(JsonSerializerDefaults.Web);
 
     /// <summary>Compares <c>Apikey &lt;key&gt;</c> in constant time.</summary>
     public static bool IsAuthorized(string? authorization, string apiKey)

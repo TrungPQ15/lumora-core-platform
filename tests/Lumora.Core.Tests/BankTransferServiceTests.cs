@@ -90,6 +90,94 @@ public sealed class BankTransferServiceTests
         Assert.Equal(PaymentStatus.Pending, Assert.Single(fixture.Payments).Status);
     }
 
+    private const string SigningSecret = "whsec_sepay-unit-test-secret-0123456789";
+
+    private static BankTransferOptions SignedOptions(string apiKey = "") => new()
+    {
+        BankName = "Vietcombank",
+        AccountNumber = "0123456789",
+        AccountHolder = "LUMORA TEST",
+        WebhookApiKey = apiKey,
+        WebhookSigningSecret = SigningSecret
+    };
+
+    // As SePay signs a delivery: sha256=<hex of HMAC-SHA256("{timestamp}.{raw body}", secret)>.
+    private static SePayWebhookDelivery Signed(SePayTransaction transaction, DateTimeOffset at,
+        string secret = SigningSecret)
+    {
+        var body = System.Text.Json.JsonSerializer.Serialize(transaction);
+        var timestamp = at.ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var mac = System.Security.Cryptography.HMACSHA256.HashData(System.Text.Encoding.UTF8.GetBytes(secret),
+            System.Text.Encoding.UTF8.GetBytes($"{timestamp}.{body}"));
+        return new(null, "sha256=" + Convert.ToHexStringLower(mac), timestamp, body);
+    }
+
+    [Fact]
+    public async Task A_signed_delivery_activates_the_plan_with_only_the_signing_secret_configured()
+    {
+        var fixture = new Fixture(SignedOptions());
+        var transfer = (await fixture.StartAsync(SubscriptionPlan.OneMonth, "key-1")).Value!;
+
+        var result = await fixture.Service.ProcessWebhookAsync(Signed(Paid(7, transfer), DateTimeOffset.UtcNow), null, default);
+
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(BankTransferReceiptOutcome.Matched, result.Value!.Outcome);
+        Assert.Equal(PaymentStatus.Succeeded, Assert.Single(fixture.Payments).Status);
+    }
+
+    [Fact]
+    public async Task A_delivery_with_a_bad_signature_a_changed_body_or_an_old_timestamp_is_refused()
+    {
+        var fixture = new Fixture(SignedOptions());
+        var transfer = (await fixture.StartAsync(SubscriptionPlan.OneMonth, "key-1")).Value!;
+        var now = DateTimeOffset.UtcNow;
+        var good = Signed(Paid(8, transfer), now);
+
+        SePayWebhookDelivery[] refused =
+        [
+            Signed(Paid(8, transfer), now, "whsec_another-secret-0123456789"),
+            good with { Body = good.Body.Replace("\"transferAmount\":", "\"transferAmount\":1") },
+            Signed(Paid(8, transfer), now - BankTransferService.SignatureMaxAge - TimeSpan.FromMinutes(1)),
+            good with { Signature = null },
+            good with { Timestamp = "not-a-time" },
+            // Without an API key configured, an Authorization header alone is not enough.
+            new($"Apikey {ApiKey}", null, null, good.Body)
+        ];
+        foreach (var delivery in refused)
+            Assert.Equal(BankTransferErrors.InvalidWebhookKey,
+                (await fixture.Service.ProcessWebhookAsync(delivery, null, default)).Error);
+
+        Assert.Empty(fixture.Receipts);
+        Assert.Equal(PaymentStatus.Pending, Assert.Single(fixture.Payments).Status);
+    }
+
+    [Fact]
+    public async Task A_raw_delivery_with_the_api_key_still_works_and_a_malformed_body_is_rejected()
+    {
+        var fixture = new Fixture(SignedOptions(ApiKey));
+        var transfer = (await fixture.StartAsync(SubscriptionPlan.OneMonth, "key-1")).Value!;
+        var body = System.Text.Json.JsonSerializer.Serialize(Paid(9, transfer));
+
+        var paid = await fixture.Service.ProcessWebhookAsync(new($"Apikey {ApiKey}", null, null, body), null, default);
+        var malformed = await fixture.Service.ProcessWebhookAsync(new($"Apikey {ApiKey}", null, null, "{not json"), null, default);
+
+        Assert.Equal(BankTransferReceiptOutcome.Matched, paid.Value!.Outcome);
+        Assert.Equal(BankTransferErrors.InvalidWebhookPayload, malformed.Error);
+    }
+
+    [Fact]
+    public void Bank_transfer_needs_a_webhook_key_or_a_signing_secret_of_16_characters()
+    {
+        Assert.True(SignedOptions().IsConfigured);
+        Assert.False(new BankTransferOptions
+        {
+            BankName = "Vietcombank",
+            AccountNumber = "0123456789",
+            AccountHolder = "LUMORA TEST",
+            WebhookSigningSecret = "short"
+        }.IsConfigured);
+    }
+
     [Fact]
     public async Task Paid_transfer_activates_the_plan_once_even_when_the_webhook_repeats()
     {
