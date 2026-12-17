@@ -1,3 +1,4 @@
+using Lumora.Core.Application.Features.Billing.Constants;
 using Lumora.Core.Infrastructure.Persistence;
 using System.Reflection;
 using System.Text.Json;
@@ -139,6 +140,38 @@ public sealed class AuditLogTests
     public class InactiveMembership : DispatchProxy
     {
         protected override object? Invoke(MethodInfo? targetMethod, object?[]? args) => Task.FromResult(false);
+    }
+
+    [Fact]
+    public async Task Lumora_bank_transfer_messages_are_shown_and_provider_messages_withheld()
+    {
+        using var db = new AuditDb(new DbContextOptionsBuilder<CoreTestDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var tenant = Guid.NewGuid();
+        var user = new UserEntity { Email = "payer@example.test" };
+        db.User.Add(user);
+        var payment = new PaymentEntity(user.Id, SubscriptionPlan.OneMonth, 50m, "VND", "key", "hash", tenant);
+        db.Payment.Add(payment);
+        var messages = new[]
+        {
+            BankTransferAuditMessages.ReplacedByNewTransfer,
+            BankTransferAuditMessages.CancelledByPayer,
+            "Bank transfer 123 paid 10 of 50 VND; left pending for support.",
+            "card_declined: provider detail"
+        };
+        foreach (var message in messages)
+            db.PaymentAuditLog.Add(new PaymentAuditLogEntity(payment.Id, user.Id, "key", PaymentAuditAction.Failed,
+                PaymentStatus.Pending, PaymentStatus.Failed, message, null, tenant));
+        await db.SaveChangesAsync();
+
+        var shown = (await new AuditLogReader(db).ListAsync(tenant, new() { PageSize = 10 }, default)).Items
+            .Select(item => item.Message).ToHashSet();
+
+        Assert.Contains(BankTransferAuditMessages.ReplacedByNewTransfer, shown);
+        Assert.Contains(BankTransferAuditMessages.CancelledByPayer, shown);
+        Assert.Contains("Bank transfer 123 paid 10 of 50 VND; left pending for support.", shown);
+        Assert.DoesNotContain("card_declined: provider detail", shown);
+        Assert.Contains(null, shown);
     }
 
     private sealed class AuditDb(DbContextOptions<CoreTestDbContext> options) : CoreTestDbContext(options)
