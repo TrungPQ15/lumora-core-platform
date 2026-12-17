@@ -1,3 +1,4 @@
+using Lumora.Core.Application.Common.Constants;
 using Lumora.Core.Application.Features.Agents.Messages;
 using Lumora.Core.Application.Features.Agents.Interfaces;
 using Lumora.Core.Domain.Constants;
@@ -89,14 +90,16 @@ public sealed class AiIngestionJobProcessor(
                 cancellationToken);
             if (binding is null || string.IsNullOrWhiteSpace(binding.ProviderVectorStoreId))
             {
-                throw new InvalidOperationException(
+                throw new KnowledgeIngestionException(
+                    KnowledgeIngestionFailures.KnowledgeStoreNotReady,
                     "The agent does not have a ready Microsoft Foundry vector store.");
             }
 
             if (binding.RuntimeType != AgentRuntimeType.Prompt ||
                 binding.InteractionMode != AgentInteractionMode.Text)
             {
-                throw new InvalidOperationException(
+                throw new KnowledgeIngestionException(
+                    KnowledgeIngestionFailures.UnsupportedAgent,
                     "Knowledge indexing is supported only for text prompt agents.");
             }
 
@@ -106,7 +109,9 @@ public sealed class AiIngestionJobProcessor(
             {
                 // The file is the only record of where the bytes are.
                 var file = await fileRepository.GetAsync(knowledgeFile.TenantId, knowledgeFile.FileId, cancellationToken)
-                    ?? throw new InvalidOperationException("The knowledge file's stored file was not found.");
+                    ?? throw new KnowledgeIngestionException(
+                        KnowledgeIngestionFailures.StoredFileMissing,
+                        "The knowledge file's stored file was not found.");
                 // The agent may already hold the same bytes (a staged chat attachment, another knowledge entry):
                 // index that provider file instead of uploading a second copy.
                 var providerFileId = file.ContentSha256 is { } hash
@@ -282,7 +287,8 @@ public sealed class AiIngestionJobProcessor(
         }
 
         var failedAt = DateTime.UtcNow;
-        var errorSummary = $"Ingestion failed ({exception.GetType().Name}).";
+        // A stable code the client turns into its own message; the details stay in the logs.
+        var errorSummary = KnowledgeIngestionFailures.CodeFor(exception);
 
         try
         {
