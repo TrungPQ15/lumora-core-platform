@@ -1,3 +1,4 @@
+using Lumora.Core.Application.Features.Billing.Constants;
 using Lumora.Core.Infrastructure.Persistence;
 using Lumora.Core.Application.Features.Audit.Contracts;
 using Lumora.Core.Application.Features.Audit.Interfaces;
@@ -106,8 +107,10 @@ public sealed class AuditLogReader(CoreDbContext context) : IAuditLogReader
         return text.Length <= AuditLogResponse.MaxEntityNameLength ? text : text[..AuditLogResponse.MaxEntityNameLength];
     }
 
+    // The idempotency key and a provider's message stay withheld; the bank-transfer messages Lumora writes are shown.
     private static AuditLogResponse Map(PaymentAuditLogEntity x, (string? Name, string? Email) person) => new(
         x.Id, "payment", new(DateTime.SpecifyKind(x.CreatedAt, DateTimeKind.Utc)), x.TenantId!.Value, x.UserId,
         person.Name, person.Email, x.Action.ToString(), x.CorrelationId, null, null,
-        null, null, null, null, x.PaymentId, null, x.FromStatus?.ToString(), x.ToStatus?.ToString(), null);
+        null, null, null, null, x.PaymentId, null, x.FromStatus?.ToString(), x.ToStatus?.ToString(),
+        BankTransferAuditMessages.IsShown(x.Message) ? x.Message : null);
 }

@@ -1,3 +1,4 @@
+using Lumora.Core.Application.Features.Billing.Constants;
 using Lumora.Core.Application.Features.Billing.Notifications;
 using System.Globalization;
 using System.Security.Cryptography;
@@ -112,7 +113,7 @@ public sealed class BankTransferService(
         // A new transfer replaces any earlier pending one, and its promotion reservation with it.
         foreach (var pending in await transfers.ListPendingTransfersAsync(userId, cancellationToken))
         {
-            pending.MarkFailed("Replaced by a new bank transfer.");
+            pending.MarkFailed(BankTransferAuditMessages.ReplacedByNewTransfer);
             paymentRepository.Update(pending);
             await AuditAsync(pending, PaymentAuditAction.Failed, PaymentStatus.Pending, pending.FailureReason,
                 correlationId, cancellationToken);
@@ -191,7 +192,7 @@ public sealed class BankTransferService(
         if (payment.Status != PaymentStatus.Pending)
             return Result<BankTransferResponse>.Failure(BankTransferErrors.NotCancellable);
 
-        payment.MarkFailed("Cancelled by the payer.");
+        payment.MarkFailed(BankTransferAuditMessages.CancelledByPayer);
         paymentRepository.Update(payment);
         await catalog.ReleasePendingAsync(userId, cancellationToken);
         await AuditAsync(payment, PaymentAuditAction.Failed, PaymentStatus.Pending, payment.FailureReason,
