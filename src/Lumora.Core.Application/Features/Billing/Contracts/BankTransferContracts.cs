@@ -42,6 +42,12 @@ public sealed record SePayTransaction
     [JsonPropertyName("referenceCode")] public string? ReferenceCode { get; init; }
 }
 
+/// <summary>
+/// One SePay webhook delivery as it arrived: its authentication headers (<c>Authorization</c>,
+/// <c>X-SePay-Signature</c>, <c>X-SePay-Timestamp</c>) and the raw JSON body, which the signature covers byte for byte.
+/// </summary>
+public sealed record SePayWebhookDelivery(string? Authorization, string? Signature, string? Timestamp, string Body);
+
 /// <summary>What the webhook did with a transaction; the controller answers SePay the same way for each.</summary>
 public sealed record BankTransferWebhookResult(BankTransferReceiptOutcome Outcome, bool Duplicate);
 
