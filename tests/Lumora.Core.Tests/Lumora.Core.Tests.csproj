@@ -23,6 +23,6 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Lumora.Core.Api\Lumora.Core.Api.csproj" />
     <ProjectReference Include="..\..\src\Lumora.Core.Functions\Lumora.Core.Functions.csproj" />
-    <PackageReference Include="Lumora.AI.Platform.Testing" Version="$(LumoraPlatformVersion)" />
+    <PackageReference Include="Lumora.AI.Platform.Testing" Version="$(LumoraAiPlatformVersion)" />
   </ItemGroup>
 </Project>
