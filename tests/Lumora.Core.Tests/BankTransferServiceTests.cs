@@ -171,7 +171,9 @@ public sealed class BankTransferServiceTests
         Assert.True(SignedOptions().IsConfigured);
         Assert.False(new BankTransferOptions
         {
-            BankName = "Vietcombank", AccountNumber = "0123456789", AccountHolder = "LUMORA TEST",
+            BankName = "Vietcombank",
+            AccountNumber = "0123456789",
+            AccountHolder = "LUMORA TEST",
             WebhookSigningSecret = "short"
         }.IsConfigured);
     }
