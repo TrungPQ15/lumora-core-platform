@@ -23,4 +23,11 @@ public interface IBankTransferService
     /// </summary>
     Task<Result<BankTransferWebhookResult>> ProcessWebhookAsync(string? authorization, SePayTransaction? transaction,
         string? correlationId, CancellationToken cancellationToken);
+
+    /// <summary>
+    /// Authenticates a raw SePay delivery (HMAC-SHA256 signature or API key, whichever is configured) and then
+    /// handles its transaction as <see cref="ProcessWebhookAsync(string?, SePayTransaction?, string?, CancellationToken)"/>.
+    /// </summary>
+    Task<Result<BankTransferWebhookResult>> ProcessWebhookAsync(SePayWebhookDelivery delivery, string? correlationId,
+        CancellationToken cancellationToken);
 }
