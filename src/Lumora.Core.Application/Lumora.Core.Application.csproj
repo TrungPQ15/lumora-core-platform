@@ -1,10 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="..\Lumora.Core.Domain\Lumora.Core.Domain.csproj" />
-    <PackageReference Include="Lumora.AI.Platform.Abstractions" Version="$(LumoraPlatformVersion)" />
-    <PackageReference Include="Lumora.AI.Platform.Ingestion" Version="$(LumoraPlatformVersion)" />
-    <PackageReference Include="Lumora.Identity.Platform.Abstractions" Version="$(LumoraPlatformVersion)" />
-    <PackageReference Include="Lumora.Identity.Platform.Core" Version="$(LumoraPlatformVersion)" />
+    <PackageReference Include="Lumora.AI.Platform.Abstractions" Version="$(LumoraAiPlatformVersion)" />
+    <PackageReference Include="Lumora.AI.Platform.Ingestion" Version="$(LumoraAiPlatformVersion)" />
+    <PackageReference Include="Lumora.Identity.Platform.Abstractions" Version="$(LumoraIdentityPlatformVersion)" />
+    <PackageReference Include="Lumora.Identity.Platform.Core" Version="$(LumoraIdentityPlatformVersion)" />
   </ItemGroup>
 
   <ItemGroup>
