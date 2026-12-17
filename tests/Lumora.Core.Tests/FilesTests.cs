@@ -3,6 +3,7 @@ using System.Reflection;
 using System.Text;
 using Lumora.AI.Platform.Ingestion;
 using Lumora.Core.Application.Common;
+using Lumora.Core.Application.Common.Constants;
 using Lumora.Core.Application.Features.Agents.Commands;
 using Lumora.Core.Application.Features.Agents.Contracts;
 using Lumora.Core.Application.Features.Agents.Errors;
@@ -143,8 +144,13 @@ public sealed class FilesTests
         public List<string> Uploaded { get; } = [];
         public List<(string VectorStore, string File)> Indexed { get; } = [];
 
+        // The provider's error code an upload fails with, as the Foundry adapter reports it; null uploads.
+        public string? UploadFailure { get; set; }
+
         public Task<string> UploadFileAsync(Stream content, string fileName, CancellationToken cancellationToken)
         {
+            if (UploadFailure is not null)
+                throw new InvalidOperationException(UploadFailure);
             Uploaded.Add(fileName);
             return Task.FromResult($"knowledge-{fileName}");
         }
@@ -428,6 +434,42 @@ public sealed class FilesTests
         // A chat attachment that reused a knowledge copy keeps it: knowledge still indexes it.
         Assert.True((await setup.Attachments.DeleteAsync(setup.Agent.TenantId, setup.UserId, setup.Agent.Id, rebar.Id, default)).IsSuccess);
         Assert.Equal(["provider-notes.txt"], setup.ProviderCleanup.DeletedFiles);
+    }
+
+    [Fact]
+    public async Task A_failed_ingestion_keeps_a_code_the_client_can_explain()
+    {
+        var setup = new Setup();
+        setup.Indexing.UploadFailure = "ProviderFileUploadFailed";
+        using var content = new MemoryStream(Notes);
+        var uploaded = await setup.Knowledge().UploadAsync(new(setup.Agent.TenantId, setup.Agent.Id, setup.UserId, "rules.md", "text/markdown",
+            Notes.Length, content, null), default);
+        Assert.True(uploaded.IsSuccess, uploaded.Error?.Message);
+
+        // The worker rethrows so the queue retries; the file and its job keep the provider's code, not an exception name.
+        await Assert.ThrowsAsync<InvalidOperationException>(setup.IngestAsync);
+        setup.Db.ChangeTracker.Clear();
+        var knowledge = await setup.Db.AgentKnowledgeFile.SingleAsync(item => item.Id == uploaded.Value!.KnowledgeFileId);
+        Assert.Equal((KnowledgeFileStatus.Failed, KnowledgeIngestionFailures.ProviderUploadFailed), (knowledge.Status, knowledge.ErrorMessage));
+        Assert.Equal(KnowledgeIngestionFailures.ProviderUploadFailed,
+            (await setup.Db.IngestionJob.SingleAsync(job => job.KnowledgeFileId == knowledge.Id)).ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData("ProviderFileUploadFailed", "ProviderFileUploadFailed")]
+    [InlineData("ProviderFileIndexingFailed", "ProviderFileIndexingFailed")]
+    [InlineData("ProviderFileIndexingTimeout", "ProviderFileIndexingTimeout")]
+    [InlineData("InvalidConfiguration", "ProviderNotConfigured")]
+    [InlineData("Ingestion job was not found for the specified tenant.", "IngestionFailed")]
+    public void Ingestion_failures_map_to_stable_codes(string message, string code) =>
+        Assert.Equal(code, KnowledgeIngestionFailures.CodeFor(new InvalidOperationException(message)));
+
+    [Fact]
+    public void Ingestion_failures_keep_their_own_code_and_hide_other_exceptions()
+    {
+        Assert.Equal(KnowledgeIngestionFailures.KnowledgeStoreNotReady, KnowledgeIngestionFailures.CodeFor(
+            new KnowledgeIngestionException(KnowledgeIngestionFailures.KnowledgeStoreNotReady, "No vector store.")));
+        Assert.Equal(KnowledgeIngestionFailures.Unknown, KnowledgeIngestionFailures.CodeFor(new IOException("ProviderFileUploadFailed")));
     }
 
     [Fact]
