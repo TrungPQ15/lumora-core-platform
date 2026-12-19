@@ -20,7 +20,9 @@ public sealed record AiModelDeploymentResponse(
     decimal? InputUsdPerMillionTokens,
     decimal? CachedInputUsdPerMillionTokens,
     decimal? OutputUsdPerMillionTokens,
-    decimal? CacheWriteUsdPerMillionTokens = null);
+    decimal? CacheWriteUsdPerMillionTokens = null,
+    decimal? AudioInputUsdPerMillionTokens = null,
+    decimal? AudioOutputUsdPerMillionTokens = null);
 
 public sealed record CreateAiModelDeploymentRequest(
     string DisplayName,
@@ -35,7 +37,9 @@ public sealed record CreateAiModelDeploymentRequest(
     decimal? InputUsdPerMillionTokens = null,
     decimal? CachedInputUsdPerMillionTokens = null,
     decimal? OutputUsdPerMillionTokens = null,
-    decimal? CacheWriteUsdPerMillionTokens = null);
+    decimal? CacheWriteUsdPerMillionTokens = null,
+    decimal? AudioInputUsdPerMillionTokens = null,
+    decimal? AudioOutputUsdPerMillionTokens = null);
 
 public sealed record UpdateAiModelDeploymentRequest(
     string DisplayName,
@@ -49,4 +53,6 @@ public sealed record UpdateAiModelDeploymentRequest(
     decimal? InputUsdPerMillionTokens = null,
     decimal? CachedInputUsdPerMillionTokens = null,
     decimal? OutputUsdPerMillionTokens = null,
-    decimal? CacheWriteUsdPerMillionTokens = null);
+    decimal? CacheWriteUsdPerMillionTokens = null,
+    decimal? AudioInputUsdPerMillionTokens = null,
+    decimal? AudioOutputUsdPerMillionTokens = null);

@@ -110,6 +110,7 @@ public sealed class AgentChatCommandService(
         var now = DateTime.UtcNow;
         var session = prepared.Session ?? NewSession(prepared, conversationId, now);
         if (prepared.Session is not null) session.UpdatedAt = now;
+        if (AgentVoiceConversations.IsVoiceOnly(session.ProviderConversationId)) session.ProviderConversationId = conversationId;
         var log = sessionEvents is null ? null : new Sessions.AgentSessionEventLog(sessionEvents);
         var userMessage = AddMessage(session, prepared.ModelId, AgentChatMessageRole.User, prepared.StoredMessage, now, prepared.MessageKind);
         userMessage.Metadata = AgentChatMessagePlugins.Write(prepared.Command.PickedPlugins?.Select(plugin => plugin.Name).ToArray());
@@ -180,6 +181,9 @@ public sealed class AgentChatCommandService(
                             else
                             {
                                 session.UpdatedAt = now;
+                                // The first text turn after a voice conversation created its provider conversation.
+                                if (AgentVoiceConversations.IsVoiceOnly(session.ProviderConversationId))
+                                    session.ProviderConversationId = startedEvent.ProviderConversationId;
                             }
 
                             var userMessage = AddMessage(session, prepared.ModelId, AgentChatMessageRole.User, prepared.StoredMessage, now,
@@ -510,6 +514,18 @@ public sealed class AgentChatCommandService(
         var firstTurn = CreateProviderRequest(agent, model, session, message, attachments.Value!, tools, staged, packText, preparation,
             connectors, memory?.Entries.Select(entry => (entry.Label, entry.Content)).ToArray(), plugins.NotConnected.Select(item => item.Name).ToArray(),
             command.PickedPlugins);
+        // A conversation that began by voice has no provider conversation: the first text turn creates one that starts
+        // with the transcript, so the agent knows what was said (2026-12-19).
+        if (session is not null && AgentVoiceConversations.IsVoiceOnly(session.ProviderConversationId))
+        {
+            var withMessages = includeMessages ? session : await sessionRepository.GetByIdForTenantUserAndAgentAsync(
+                session.Id, command.TenantId, command.UserId, command.AgentId, cancellationToken, includeMessages: true);
+            firstTurn = firstTurn with
+            {
+                ProviderConversationId = null,
+                History = AgentVoiceConversations.History(withMessages?.Messages ?? [])
+            };
+        }
         // The answer goes back as the paused call's result, with the results of the turn's other calls.
         if (pending is not null)
             firstTurn = firstTurn with

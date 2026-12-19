@@ -16,4 +16,6 @@ public sealed record UpdateAiModelDeploymentCommand(
     decimal? InputUsdPerMillionTokens = null,
     decimal? CachedInputUsdPerMillionTokens = null,
     decimal? OutputUsdPerMillionTokens = null,
-    decimal? CacheWriteUsdPerMillionTokens = null);
+    decimal? CacheWriteUsdPerMillionTokens = null,
+    decimal? AudioInputUsdPerMillionTokens = null,
+    decimal? AudioOutputUsdPerMillionTokens = null);

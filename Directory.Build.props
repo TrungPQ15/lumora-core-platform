@@ -6,7 +6,7 @@
     <!-- One version for every Lumora Core package; products pin it (LumoraCoreVersion). -->
     <Version>1.2.0</Version>
     <!-- Lumora platform packages from GitHub Packages; each platform repository releases its own versions. -->
-    <LumoraAiPlatformVersion>1.1.1</LumoraAiPlatformVersion>
+    <LumoraAiPlatformVersion>2.0.0</LumoraAiPlatformVersion>
     <LumoraIdentityPlatformVersion>1.0.0</LumoraIdentityPlatformVersion>
     <Authors>Lumora</Authors>
     <Company>Lumora</Company>

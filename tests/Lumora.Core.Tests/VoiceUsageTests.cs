@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Runtime.CompilerServices;
 using Lumora.AI.Platform.Abstractions.Chat;
 using Lumora.AI.Platform.Abstractions.Results;
 using Lumora.Core.Application.Common;
@@ -119,7 +118,7 @@ public sealed class VoiceUsageTests
     {
         var fixture = new VoiceFixture([]) { Limits = { Allowed = false } };
 
-        var result = await fixture.Service.StartAsync(fixture.Agent.TenantId, fixture.UserId, fixture.Agent.Id, default);
+        var result = await fixture.Service.StartAsync(fixture.Agent.TenantId, fixture.UserId, fixture.Agent.Id, "en", default);
 
         Assert.Equal(SubscriptionTierErrors.UsageLimitReached, result.Error);
         Assert.False(fixture.ProviderStarted);
@@ -140,7 +139,7 @@ public sealed class VoiceUsageTests
         ]);
         fixture.Limits.ReachedAfterRecords = 2;
 
-        var start = await fixture.Service.StartAsync(fixture.Agent.TenantId, fixture.UserId, fixture.Agent.Id, default);
+        var start = await fixture.Service.StartAsync(fixture.Agent.TenantId, fixture.UserId, fixture.Agent.Id, "en", default);
         await using var session = start.Value!;
         var events = new List<AgentVoiceChatEvent>();
         await foreach (var item in session.ReadEventsAsync(default)) events.Add(item);
@@ -185,48 +184,29 @@ public sealed class VoiceUsageTests
         }
     }
 
+    // The catalog's voice model prices the conversation: text 4/16, audio 32/64.
     private sealed class VoiceFixture
     {
-        public Guid UserId { get; } = Guid.NewGuid();
-        public AgentEntity Agent { get; } = new() { Id = Guid.NewGuid(), TenantId = Guid.NewGuid(), Name = "Voice", Status = AgentStatus.Ready };
+        private readonly VoiceChatFixture inner;
+
+        public Guid UserId => inner.UserId;
+        public AgentEntity Agent => inner.Agent;
         public SwitchableLimits Limits { get; } = new();
         public List<AiFeatureUsageSource> Recorded { get; } = [];
-        public bool ProviderStarted { get; private set; }
-        public AgentVoiceChatService Service { get; }
+        public bool ProviderStarted => inner.Runtime.Request is not null;
+        public AgentVoiceChatService Service => inner.Service;
 
         public VoiceFixture(IReadOnlyList<AiRealtimeVoiceEvent> events)
         {
-            var binding = new AgentProviderBindingEntity
-            {
-                TenantId = Agent.TenantId,
-                AgentId = Agent.Id,
-                Provider = AgentProviderNames.MicrosoftFoundry,
-                ProviderAgentName = "voice",
-                InteractionMode = AgentInteractionMode.Voice,
-                Status = AgentProviderBindingStatus.Ready,
-                IsActive = true,
-                ModelDeploymentName = "voice-model",
-                VoiceTextInputUsdPerMillionTokens = 4m,
-                VoiceTextOutputUsdPerMillionTokens = 16m,
-                VoiceAudioInputUsdPerMillionTokens = 32m,
-                VoiceAudioOutputUsdPerMillionTokens = 64m
-            };
             Limits.Recorded = Recorded;
-            Service = new AgentVoiceChatService(
-                Stub<IAgentRepository>((_, _) => Task.FromResult<AgentEntity?>(Agent)),
-                Stub<IAgentProviderBindingRepository>((_, _) => Task.FromResult<AgentProviderBindingEntity?>(binding)),
-                Stub<IAgentChatSessionRepository>((_, _) => Task.CompletedTask),
-                Stub<IUnitOfWork>((_, _) => Task.FromResult(1)),
-                new Runtime(() => ProviderStarted = true, new Provider(events)),
-                Limits,
-                Stub<IAiFeatureUsageRecorder>((method, args) =>
-                {
-                    Assert.Equal(nameof(IAiFeatureUsageRecorder.RecordVoiceAsync), method.Name);
-                    Assert.Equal("voice-model", args![1]);
-                    Assert.Equal("voice:4/-/16/a32:64", ((AiUsagePrice)args[2]!).Version);
-                    Recorded.Add((AiFeatureUsageSource)args[0]!);
-                    return Task.CompletedTask;
-                }));
+            inner = new VoiceChatFixture(events, Limits, Stub<IAiFeatureUsageRecorder>((method, args) =>
+            {
+                Assert.Equal(nameof(IAiFeatureUsageRecorder.RecordVoiceAsync), method.Name);
+                Assert.Equal("voice-model", args![1]);
+                Assert.Equal("catalog:4/-/16/a32/64", ((AiUsagePrice)args[2]!).Version);
+                Recorded.Add((AiFeatureUsageSource)args[0]!);
+                return Task.CompletedTask;
+            }));
         }
     }
 
@@ -242,37 +222,6 @@ public sealed class VoiceUsageTests
         public Task<UsageResponse> GetAsync(Guid userId, Guid? tenantId, CancellationToken cancellationToken) =>
             Task.FromResult(new UsageResponse(SubscriptionTier.Pro, Recorded.Count >= ReachedAfterRecords, null,
                 new UsageWindowResponse(0, null), new UsageWindowResponse(0, null)));
-    }
-
-    private sealed class Runtime(Action started, IAiRealtimeVoiceSession session) : IAiRealtimeVoiceRuntime
-    {
-        public Task<AiResult<IAiRealtimeVoiceSession>> StartSessionAsync(AiRealtimeVoiceSessionRequest request,
-            CancellationToken cancellationToken)
-        {
-            started();
-            return Task.FromResult(AiResult<IAiRealtimeVoiceSession>.Success(session));
-        }
-    }
-
-    private sealed class Provider(IReadOnlyList<AiRealtimeVoiceEvent> events) : IAiRealtimeVoiceSession
-    {
-        public Task SendAudioAsync(ReadOnlyMemory<byte> pcm16Audio, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task CancelResponseAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task AddSystemInstructionsAsync(string instructions, CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task StartResponseAsync(CancellationToken cancellationToken) => Task.CompletedTask;
-        public Task TruncateOutputAudioAsync(string itemId, int contentIndex, int audioEndMilliseconds,
-            CancellationToken cancellationToken) => Task.CompletedTask;
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
-
-        public async IAsyncEnumerable<AiRealtimeVoiceEvent> ReadEventsAsync(
-            [EnumeratorCancellation] CancellationToken cancellationToken)
-        {
-            foreach (var item in events)
-            {
-                yield return item;
-                await Task.Yield();
-            }
-        }
     }
 
     private sealed class Snapshot(AiUsagePricingOptions value) : IOptionsSnapshot<AiUsagePricingOptions>
