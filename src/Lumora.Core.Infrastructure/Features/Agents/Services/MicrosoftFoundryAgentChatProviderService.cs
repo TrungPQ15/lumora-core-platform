@@ -94,5 +94,6 @@ public sealed class MicrosoftFoundryAgentChatProviderService(IAgentChatRuntime r
                     Lumora.Core.Domain.Entities.AgentConnectorApprovalMode.Assisted => AiMcpApproval.ExceptReadOnly,
                     _ => AiMcpApproval.Never
                 })).ToArray(),
-            request.McpApprovals?.Select(decision => new AiMcpApprovalDecision(decision.RequestId, decision.Approved)).ToArray());
+            request.McpApprovals?.Select(decision => new AiMcpApprovalDecision(decision.RequestId, decision.Approved)).ToArray(),
+            request.History);
 }

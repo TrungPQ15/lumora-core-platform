@@ -32,12 +32,12 @@ keeps itself: the agent and its instruction `Policy-Version`, run traces,
 evaluation suites and permissions. The Foundry Copilot harness and prompt-agent
 optimization, which need a saved agent, are not used.
 
-Realtime voice is the one exception: it connects to a voice agent created in
-Foundry, named on the agent's voice binding. The Agents page action that sets
-that name (API `POST /api/agents/{id}/provision`, permission
-`CAN_PROVISION_AGENT`; names kept for compatibility) creates nothing in Foundry
-for text agents. It records the provider binding, whose vector store holds the
-agent's knowledge files.
+Realtime voice follows the same rule since 2026-12-19: a voice conversation
+sends the agent's own definition to Azure Voice Live in model mode, and nothing
+is saved at the provider (see `docs/voice-chat-plan.md`). The Agents page
+action `POST /api/agents/{id}/provision` (permission `CAN_PROVISION_AGENT`;
+names kept for compatibility) creates nothing in Foundry. It records the
+provider binding, whose vector store holds the agent's knowledge files.
 
 ## Session inputs and variables (Existing, Phase 16 P1)
 
@@ -433,12 +433,15 @@ replayed), and two completed runs can be compared case by case.
 
 ## Voice
 
-Realtime voice (Existing) stays a separate path through the API. The Foundry
-voice agent it connects to must have no tools of its own: tools configured
-there would read data outside LumoraOntology, with no trace or permission
-check, and Lumora cannot see them. Text chat
-with a voice-capable agent uses this runtime. Realtime voice runs no
-functions (decided by the user, 2026-11-16): each voice session gets a system
-instruction (`AgentVoiceChatService.VoiceLimitsInstruction`) to say that
-knowledge, files, business data and actions are not available in voice mode
-yet and to suggest the text chat.
+Realtime voice (Existing; redesigned 2026-12-19) runs the agent itself. When
+the session starts, Core sends the instructions composed by
+`AgentRunInstructions.Compose` (ontology pack, session preparation, memory,
+skills) and the functions that answer at once: `knowledge.search`,
+`objects.query`, `memory.update`, `skills.load` and `skills.read_file`. Core
+runs each call through `IOntologyFunctionRegistry` with the conversation's
+scope, so voice reads data with the same permission checks as text chat.
+Functions that create files, propose actions, pause for a form, end with
+typed output or call connectors stay in text chat, and the voice instructions
+tell the agent to say so. This replaces P14-D7 (no functions in voice) and
+`VoiceLimitsInstruction`. Voice runs no trace steps yet; its transcripts and
+usage are saved.

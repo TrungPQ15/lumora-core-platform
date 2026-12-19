@@ -660,6 +660,50 @@ public sealed class AgentChatTests
         Assert.Null(fixture.Runtime.Request.Temperature);
     }
 
+    // A conversation that began by voice keeps nothing at the provider: its first text turn starts a provider
+    // conversation from the transcript, and later turns continue that conversation (2026-12-19).
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task The_first_text_turn_after_a_voice_conversation_starts_from_its_transcript(bool streaming)
+    {
+        using var fixture = new Fixture();
+        var now = DateTime.UtcNow;
+        var voice = fixture.Session(Guid.NewGuid(), fixture.UserId, now);
+        voice.ProviderConversationId = AgentVoiceConversations.Marker("sess_1");
+        voice.Messages[0].Content = "Do you ship abroad?";
+        voice.Messages[0].Sequence = 1;
+        voice.Messages.Add(new()
+        {
+            TenantId = fixture.Agent.TenantId,
+            Role = AgentChatMessageRole.Assistant,
+            Content = "Yes, to 20 countries.",
+            Sequence = 2,
+            CreatedAt = now
+        });
+        voice.MessageCount = 2;
+        fixture.Db.Add(voice);
+        await fixture.Db.SaveChangesAsync();
+        var send = fixture.Send() with { SessionId = voice.Id };
+
+        if (streaming)
+            await foreach (var _ in (await fixture.Command.StreamMessageAsync(send, default)).Value!) { }
+        else
+            Assert.True((await fixture.Command.SendMessageAsync(send, default)).IsSuccess);
+
+        var first = fixture.Runtime.Request!;
+        Assert.Null(first.ProviderConversationId);
+        Assert.Equal(
+            [(AiConversationRole.User, "Do you ship abroad?"), (AiConversationRole.Assistant, "Yes, to 20 countries.")],
+            first.History!.Select(message => (message.Role, message.Text)));
+        var conversationId = (await fixture.Db.AgentChatSession.AsNoTracking().SingleAsync()).ProviderConversationId;
+        Assert.False(AgentVoiceConversations.IsVoiceOnly(conversationId));
+
+        Assert.True((await fixture.Command.SendMessageAsync(send, default)).IsSuccess);
+        Assert.Equal(conversationId, fixture.Runtime.Request!.ProviderConversationId);
+        Assert.Null(fixture.Runtime.Request.History);
+    }
+
     [Fact]
     public async Task Agent_without_provider_binding_chats_without_knowledge_tools()
     {

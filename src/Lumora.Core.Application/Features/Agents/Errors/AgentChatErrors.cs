@@ -59,6 +59,11 @@ public static class AgentChatErrors
         "Only text prompt agents are currently supported for chat.",
         ErrorType.Validation);
 
+    public static readonly AppError VoiceUnavailable = new(
+        "AGENT_CHAT_VOICE_UNAVAILABLE",
+        "Voice conversations are not available for this agent.",
+        ErrorType.Validation);
+
     public static readonly AppError ProviderUnavailable = new(
         "AGENT_CHAT_PROVIDER_UNAVAILABLE",
         "Microsoft Foundry could not complete the chat request.",

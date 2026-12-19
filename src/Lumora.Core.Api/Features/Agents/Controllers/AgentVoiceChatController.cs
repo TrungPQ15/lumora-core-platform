@@ -47,6 +47,22 @@ public sealed class AgentVoiceChatController(
         Converters = { new JsonStringEnumConverter() }
     };
 
+    [HttpGet(ApiRoutes.AgentChatVoiceAvailability)]
+    [EndpointSummary("Whether the person can talk with the agent by voice")]
+    [EndpointDescription("True when a voice model is enabled in the model catalog and the agent needs no session inputs.")]
+    public async Task<ActionResult<AgentVoiceAvailabilityResponse>> GetAvailability(
+        Guid agentId, CancellationToken cancellationToken)
+    {
+        if (tenant.TenantId is not Guid tenantId || tenantId == Guid.Empty)
+            return this.ToErrorResult<AgentVoiceAvailabilityResponse>(AgentErrors.TenantContextRequired);
+        if (user.UserId is not Guid userId || userId == Guid.Empty)
+            return this.ToErrorResult<AgentVoiceAvailabilityResponse>(AgentErrors.UserContextRequired);
+        if (await agentAccess.AuthorizeAsync(tenantId, userId, agentId, AgentAccessRequirement.Chat, cancellationToken)
+            is { } accessError)
+            return this.ToErrorResult<AgentVoiceAvailabilityResponse>(accessError);
+        return Ok(new AgentVoiceAvailabilityResponse(await voiceChat.IsAvailableAsync(tenantId, agentId, cancellationToken)));
+    }
+
     [HttpPost(ApiRoutes.AgentChatVoiceTicket)]
     [EndpointSummary("Create a short-lived single-use ticket for a realtime voice WebSocket")]
     public async Task<ActionResult<VoiceTicketResponse>> CreateTicket(Guid agentId, CancellationToken cancellationToken)
@@ -81,10 +97,10 @@ public sealed class AgentVoiceChatController(
         using var socket = await HttpContext.WebSockets.AcceptWebSocketAsync();
         using var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         handshakeTimeout.CancelAfter(TicketHandshakeTimeout);
-        string? submittedTicket;
+        VoiceClientHandshake? handshake;
         try
         {
-            submittedTicket = await ReceiveTicketAsync(socket, handshakeTimeout.Token);
+            handshake = await ReceiveHandshakeAsync(socket, handshakeTimeout.Token);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -95,7 +111,7 @@ public sealed class AgentVoiceChatController(
             return await CloseRejectedSocketAsync(socket, WebSocketCloseStatus.PolicyViolation, "Invalid voice handshake");
         }
 
-        if (submittedTicket is null || !voiceTickets.TryConsume(submittedTicket, out var ticketScope) ||
+        if (handshake is null || !voiceTickets.TryConsume(handshake.Ticket, out var ticketScope) ||
             ticketScope is null || ticketScope.UserId != userId || ticketScope.AgentId != agentId ||
             ticketScope.SpeakingAttemptId is not null)
             return await CloseRejectedSocketAsync(socket, WebSocketCloseStatus.PolicyViolation, "Invalid voice ticket");
@@ -106,13 +122,14 @@ public sealed class AgentVoiceChatController(
 
         try
         {
-            var result = await voiceChat.StartAsync(ticketScope.TenantId, userId, agentId, cancellationToken);
+            var result = await voiceChat.StartAsync(ticketScope.TenantId, userId, agentId, handshake.Language,
+                cancellationToken);
             if (!result.IsSuccess || result.Value is null)
             {
                 var failureCode = result.Error == Lumora.Core.Application.Features.Billing.Errors.SubscriptionTierErrors.UsageLimitReached
                     ? VoiceClientFailureCode.UsageLimitReached
-                    : result.Error == AgentChatErrors.UnsupportedAgentMode
-                    ? VoiceClientFailureCode.VoiceAgentNotConfigured
+                    : result.Error == AgentChatErrors.VoiceUnavailable
+                    ? VoiceClientFailureCode.VoiceUnavailable
                     : result.Error == AgentChatErrors.AgentNotReady
                         ? VoiceClientFailureCode.AgentNotReady
                         : VoiceClientFailureCode.ProviderUnavailable;
@@ -171,7 +188,8 @@ public sealed class AgentVoiceChatController(
         }
     }
 
-    private static async Task<string?> ReceiveTicketAsync(WebSocket socket, CancellationToken cancellationToken)
+    // The ticket, and the person's app language for speech recognition and the voice.
+    private static async Task<VoiceClientHandshake?> ReceiveHandshakeAsync(WebSocket socket, CancellationToken cancellationToken)
     {
         var buffer = new byte[1024];
         using var message = new MemoryStream();
@@ -186,8 +204,9 @@ public sealed class AgentVoiceChatController(
 
         var handshake = JsonSerializer.Deserialize<VoiceClientHandshake>(message.ToArray(), ControlJsonOptions);
         return handshake?.Type == VoiceClientHandshakeType.Authenticate &&
-               !string.IsNullOrWhiteSpace(handshake.Ticket) && handshake.Ticket.Length <= 100
-            ? handshake.Ticket
+               !string.IsNullOrWhiteSpace(handshake.Ticket) && handshake.Ticket.Length <= 100 &&
+               handshake.Language is null or { Length: <= 16 }
+            ? handshake
             : null;
     }
 
@@ -297,9 +316,9 @@ public sealed class AgentVoiceChatController(
 
     private enum VoiceClientHandshakeType { Authenticate }
     private enum VoiceClientControlType { Interrupt, Truncate, End }
-    private enum VoiceClientFailureCode { VoiceAgentNotConfigured, AgentNotReady, ProviderUnavailable, UsageLimitReached }
+    private enum VoiceClientFailureCode { VoiceUnavailable, AgentNotReady, ProviderUnavailable, UsageLimitReached }
 
-    private sealed record VoiceClientHandshake(VoiceClientHandshakeType Type, string Ticket);
+    private sealed record VoiceClientHandshake(VoiceClientHandshakeType Type, string Ticket, string? Language = null);
 
     private sealed record VoiceClientControl(
         VoiceClientControlType Type,

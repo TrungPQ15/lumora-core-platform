@@ -141,7 +141,10 @@ public sealed record AgentChatProviderRequest(
     // The agent's MCP connectors (Phase 18); the run loop sets them when connectors.call is offered.
     IReadOnlyList<AgentChatMcpServer>? McpServers = null,
     // Decisions on connector calls the previous model call asked to approve (Phase 19).
-    IReadOnlyList<AgentToolApprovalDecision>? McpApprovals = null);
+    IReadOnlyList<AgentToolApprovalDecision>? McpApprovals = null,
+    // The transcript of a conversation that began by voice; it seeds the provider conversation the first text turn
+    // creates (2026-12-19).
+    IReadOnlyList<Lumora.AI.Platform.Abstractions.Chat.AiConversationMessage>? History = null);
 
 // A connector as the provider receives it: the token is decrypted only for the call and never stored in the trace.
 // Approval is the effective mode of this run (Phase 19); AlwaysAllowedTools are the person's "Always allow" choices, which
