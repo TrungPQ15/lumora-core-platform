@@ -1,5 +1,6 @@
 using Lumora.Core.Application.Common;
 using Lumora.Core.Application.Errors;
+using Lumora.Core.Application.Features.Agents.Contracts;
 using Lumora.Core.Domain.Enums;
 
 namespace Lumora.Core.Application.Features.Channels;
@@ -63,11 +64,12 @@ public sealed record ChannelConversationPage(
 
 public sealed record ChannelMessageResponse(
     Guid Id, string Author, string Kind, Guid? StaffUserId, string? StaffName, string Text, string Delivery, string? Error,
-    DateTime CreatedAt);
+    DateTime CreatedAt, IReadOnlyList<ChannelAttachmentResponse>? Attachments = null);
 
 public sealed record ChannelConversationDetail(ChannelConversationResponse Conversation, IReadOnlyList<ChannelMessageResponse> Messages);
 
-public sealed record ChannelReplyRequest(string? Text);
+/// <summary>Text, files uploaded for this conversation (<see cref="IChannelInboxService.CreateAttachmentAsync"/>), or both.</summary>
+public sealed record ChannelReplyRequest(string? Text, IReadOnlyList<Guid>? AttachmentIds = null);
 
 public sealed record ChannelInboxQuery
 {
@@ -162,6 +164,11 @@ public sealed class ChannelOptions
     public int ReplyTimeoutSeconds { get; set; } = 120;
     /// <summary>Messages a person sees when opening a conversation in the inbox.</summary>
     public int InboxHistoryMessages { get; set; } = 200;
+    /// <summary>
+    /// The hosts (and their subdomains) Messenger's attachment addresses may point to; any other address in a webhook is
+    /// not downloaded. Meta serves them from its CDN.
+    /// </summary>
+    public string MessengerFileHosts { get; set; } = "fbcdn.net,fbsbx.com";
 
     // ---- Connect links (2026-12-10): the customer signs in with Facebook and picks their Page. ----
 
@@ -218,6 +225,19 @@ public interface IChannelInboxService
     Task<Result<ChannelConversationDetail>> ReturnToAgentAsync(Guid tenantId, Guid userId, Guid conversationId,
         CancellationToken cancellationToken);
     Task<Result<ChannelConversationDetail>> CloseAsync(Guid tenantId, Guid userId, Guid conversationId, CancellationToken cancellationToken);
+
+    // ---- A person's files (2026-12-19), uploaded like chat attachments: granted, uploaded by the browser, verified. ----
+
+    Task<Result<ChatAttachmentUploadResponse>> CreateAttachmentAsync(Guid tenantId, Guid userId, Guid conversationId,
+        CreateChannelAttachmentRequest request, CancellationToken cancellationToken);
+    Task<Result<ChannelAttachmentResponse>> VerifyAttachmentAsync(Guid tenantId, Guid userId, Guid conversationId, Guid attachmentId,
+        CancellationToken cancellationToken);
+    /// <summary>Removes an upload that was not sent.</summary>
+    Task<Result> DeleteAttachmentAsync(Guid tenantId, Guid userId, Guid conversationId, Guid attachmentId,
+        CancellationToken cancellationToken);
+    /// <summary>A short-lived link to any kept file of the conversation (the customer's, the agent's or a person's).</summary>
+    Task<Result<ChatAttachmentLink>> LinkAttachmentAsync(Guid tenantId, Guid conversationId, Guid attachmentId,
+        CancellationToken cancellationToken);
 }
 
 /// <summary>Answers customer messages the agent has not answered yet (background work).</summary>
@@ -244,6 +264,15 @@ public interface IChannelPlatformClient
     Task UnregisterAsync(ChannelKind kind, string token, string externalId, CancellationToken cancellationToken);
     Task<ChannelSendResult> SendTextAsync(ChannelKind kind, string token, string externalId, string recipientId, string text,
         CancellationToken cancellationToken);
+    /// <summary>
+    /// The bytes of a customer's file, at most <paramref name="maxBytes"/>: Telegram's getFile, or a Messenger attachment
+    /// address on one of <see cref="ChannelOptions.MessengerFileHosts"/>.
+    /// </summary>
+    Task<ChannelDownload> DownloadAsync(ChannelKind kind, string token, ChannelInboundFile file, long maxBytes,
+        CancellationToken cancellationToken);
+    /// <summary>Sends a photo or a document (Telegram sendPhoto/sendDocument; Messenger's Send API with the file attached).</summary>
+    Task<ChannelSendResult> SendFileAsync(ChannelKind kind, string token, string externalId, string recipientId,
+        ChannelOutboundFile file, CancellationToken cancellationToken);
     /// <summary>
     /// Facebook Login: exchanges the dialog's code for a user token, then for a long-lived one. Null when Facebook refuses.
     /// </summary>
