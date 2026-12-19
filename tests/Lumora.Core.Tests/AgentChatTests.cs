@@ -675,8 +675,11 @@ public sealed class AgentChatTests
         voice.Messages[0].Sequence = 1;
         voice.Messages.Add(new()
         {
-            TenantId = fixture.Agent.TenantId, Role = AgentChatMessageRole.Assistant, Content = "Yes, to 20 countries.",
-            Sequence = 2, CreatedAt = now
+            TenantId = fixture.Agent.TenantId,
+            Role = AgentChatMessageRole.Assistant,
+            Content = "Yes, to 20 countries.",
+            Sequence = 2,
+            CreatedAt = now
         });
         voice.MessageCount = 2;
         fixture.Db.Add(voice);
