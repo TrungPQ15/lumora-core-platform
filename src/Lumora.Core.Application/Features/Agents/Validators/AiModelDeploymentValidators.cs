@@ -28,7 +28,8 @@ public sealed class CreateAiModelDeploymentCommandValidator
             .WithErrorCode("AI_MODEL_METADATA_SECRET");
         AiModelDeploymentCatalogRules.Apply(this, command => command.Type, command => command.ReasoningEffort,
             command => command.InputUsdPerMillionTokens, command => command.CachedInputUsdPerMillionTokens,
-            command => command.OutputUsdPerMillionTokens, command => command.CacheWriteUsdPerMillionTokens);
+            command => command.OutputUsdPerMillionTokens, command => command.CacheWriteUsdPerMillionTokens,
+            command => command.AudioInputUsdPerMillionTokens, command => command.AudioOutputUsdPerMillionTokens);
     }
 }
 
@@ -52,7 +53,8 @@ public sealed class UpdateAiModelDeploymentCommandValidator
             .WithErrorCode("AI_MODEL_METADATA_SECRET");
         AiModelDeploymentCatalogRules.Apply(this, command => command.Type, command => command.ReasoningEffort,
             command => command.InputUsdPerMillionTokens, command => command.CachedInputUsdPerMillionTokens,
-            command => command.OutputUsdPerMillionTokens, command => command.CacheWriteUsdPerMillionTokens);
+            command => command.OutputUsdPerMillionTokens, command => command.CacheWriteUsdPerMillionTokens,
+            command => command.AudioInputUsdPerMillionTokens, command => command.AudioOutputUsdPerMillionTokens);
     }
 }
 
@@ -97,15 +99,19 @@ internal static class AiModelDeploymentCatalogRules
         Expression<Func<T, decimal?>> input,
         Expression<Func<T, decimal?>> cached,
         Expression<Func<T, decimal?>> output,
-        Expression<Func<T, decimal?>> cacheWrite)
+        Expression<Func<T, decimal?>> cacheWrite,
+        Expression<Func<T, decimal?>> audioInput,
+        Expression<Func<T, decimal?>> audioOutput)
     {
         var typeOf = type.Compile();
         var inputOf = input.Compile();
         validator.RuleFor(effort).IsInEnum();
-        validator.RuleFor(effort).Null().When(command => typeOf(command) != AiModelType.Chat)
-            .WithMessage("Reasoning effort applies to chat models only.")
+        // Voice models (Voice Live) may be reasoning models too, such as gpt-5-mini.
+        validator.RuleFor(effort).Null()
+            .When(command => typeOf(command) is not (AiModelType.Chat or AiModelType.RealtimeAudio))
+            .WithMessage("Reasoning effort applies to chat and voice models only.")
             .WithErrorCode("AI_MODEL_REASONING_CHAT_ONLY");
-        foreach (var price in new[] { input, cached, output, cacheWrite })
+        foreach (var price in new[] { input, cached, output, cacheWrite, audioInput, audioOutput })
             validator.RuleFor(price)
                 .InclusiveBetween(0m, MaxUsdPerMillionTokens)
                 .WithMessage($"Prices must be between 0 and {MaxUsdPerMillionTokens:0} USD per million tokens.")
@@ -113,12 +119,21 @@ internal static class AiModelDeploymentCatalogRules
             .WithValues(("max", MaxUsdPerMillionTokens))
                 .PrecisionScale(18, 8, true)
                 .When(command => price.Compile()(command) is not null);
-        validator.RuleFor(input).NotNull().When(command => typeOf(command) == AiModelType.Chat)
+        validator.RuleFor(input).NotNull()
+            .When(command => typeOf(command) is AiModelType.Chat or AiModelType.RealtimeAudio)
             .WithMessage("Set the input price per million tokens.")
             .WithErrorCode("AI_MODEL_INPUT_PRICE_REQUIRED");
-        validator.RuleFor(output).NotNull().When(command => typeOf(command) == AiModelType.Chat)
+        validator.RuleFor(output).NotNull()
+            .When(command => typeOf(command) is AiModelType.Chat or AiModelType.RealtimeAudio)
             .WithMessage("Set the output price per million tokens.")
             .WithErrorCode("AI_MODEL_OUTPUT_PRICE_REQUIRED");
+        // A voice conversation is billed for the audio it hears and speaks, so a voice model needs both audio prices.
+        validator.RuleFor(audioInput).NotNull().When(command => typeOf(command) == AiModelType.RealtimeAudio)
+            .WithMessage("Set the audio input price per million tokens.")
+            .WithErrorCode("AI_MODEL_AUDIO_PRICE_REQUIRED");
+        validator.RuleFor(audioOutput).NotNull().When(command => typeOf(command) == AiModelType.RealtimeAudio)
+            .WithMessage("Set the audio output price per million tokens.")
+            .WithErrorCode("AI_MODEL_AUDIO_PRICE_REQUIRED");
         validator.RuleFor(cached)
             .Must((command, value) => value is null || inputOf(command) is not decimal inputPrice || value <= inputPrice)
             .WithMessage("The cached input price cannot be higher than the input price.")

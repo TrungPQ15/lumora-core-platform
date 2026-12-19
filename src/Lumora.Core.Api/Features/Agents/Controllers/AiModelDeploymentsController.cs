@@ -97,7 +97,9 @@ public sealed class AiModelDeploymentsController(
                 InputUsdPerMillionTokens: request.InputUsdPerMillionTokens,
                 CachedInputUsdPerMillionTokens: request.CachedInputUsdPerMillionTokens,
                 OutputUsdPerMillionTokens: request.OutputUsdPerMillionTokens,
-                CacheWriteUsdPerMillionTokens: request.CacheWriteUsdPerMillionTokens),
+                CacheWriteUsdPerMillionTokens: request.CacheWriteUsdPerMillionTokens,
+                AudioInputUsdPerMillionTokens: request.AudioInputUsdPerMillionTokens,
+                AudioOutputUsdPerMillionTokens: request.AudioOutputUsdPerMillionTokens),
             cancellationToken);
         return result.IsSuccess
             ? CreatedAtAction(nameof(GetById), new { id = result.Value!.Id }, result.Value)
@@ -131,7 +133,9 @@ public sealed class AiModelDeploymentsController(
                 InputUsdPerMillionTokens: request.InputUsdPerMillionTokens,
                 CachedInputUsdPerMillionTokens: request.CachedInputUsdPerMillionTokens,
                 OutputUsdPerMillionTokens: request.OutputUsdPerMillionTokens,
-                CacheWriteUsdPerMillionTokens: request.CacheWriteUsdPerMillionTokens),
+                CacheWriteUsdPerMillionTokens: request.CacheWriteUsdPerMillionTokens,
+                AudioInputUsdPerMillionTokens: request.AudioInputUsdPerMillionTokens,
+                AudioOutputUsdPerMillionTokens: request.AudioOutputUsdPerMillionTokens),
             cancellationToken);
         return result.IsSuccess
             ? Ok(result.Value)

@@ -25,6 +25,9 @@ public class AiModelDeploymentEntity
     // Price of input tokens written to the prompt cache (GPT-5.6 and later may bill writes); null bills them as input.
     public decimal? CacheWriteUsdPerMillionTokens { get; set; }
     public decimal? OutputUsdPerMillionTokens { get; set; }
+    /// <summary>Prices of audio tokens heard and spoken by a voice model (RealtimeAudio); null when not priced.</summary>
+    public decimal? AudioInputUsdPerMillionTokens { get; set; }
+    public decimal? AudioOutputUsdPerMillionTokens { get; set; }
     public JsonDocument? Metadata { get; set; }
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

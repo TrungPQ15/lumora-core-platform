@@ -102,10 +102,9 @@ unprofitable Max or Ultra setting is visible before saving.
   not refused, but their usage counts.
 - **Voice and product features count (2026-11-27).** Each voice response's `response.done` usage (text, audio and
   cached tokens) is recorded as an `AiUsageRecords` row with `FeatureKey` (`agentVoice`, `language.speaking`) and
-  priced with the **voice agent's own prices** (text input, cached input, text output, audio input, audio output; set in
-  *Agents › Configure voice agent*, stored on the voice binding). The model behind a voice agent is chosen in the
-  provider's voice agent, so its prices are not on a model deployment (changed 2026-11-27; the first version put audio
-  prices on model deployments). Lumora Ads' writing grading (`language.writing`), speaking topics and speaking grading record
+  priced with the **voice model's catalog prices** (text input, cached input, text output, audio input, audio output on
+  the RealtimeAudio model deployment; changed 2026-12-19, when voice started running the Lumora agent itself on the
+  catalog's voice model. From 2026-11-27 to 2026-12-19 the prices were set per Foundry voice agent on the voice binding). Lumora Ads' writing grading (`language.writing`), speaking topics and speaking grading record
   their text calls the same way, and so does Core's AI content translation (`contentTranslation`, added 2026-11-28 by
   another session). A voice call or exam is refused at the start when the allowance is used up; when a
   response uses it up mid-call, that response plays to the end and the call ends with a notice (an agent voice chat

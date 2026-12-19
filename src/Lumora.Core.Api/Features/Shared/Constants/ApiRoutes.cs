@@ -143,6 +143,7 @@ public class ApiRoutes
     public const string AgentChatPlugins = "{agentId:guid}/chat/plugins";
     public const string AgentChatVoice = "{agentId:guid}/chat/voice";
     public const string AgentChatVoiceTicket = "{agentId:guid}/chat/voice-ticket";
+    public const string AgentChatVoiceAvailability = "{agentId:guid}/chat/voice-availability";
     public const string AgentChatAvailable = "chat-available";
     public const string AgentChatModels = "{agentId:guid}/chat/models";
     public const string AgentChatSessions = "{agentId:guid}/chat/sessions";

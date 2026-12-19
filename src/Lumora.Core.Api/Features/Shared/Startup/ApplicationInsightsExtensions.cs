@@ -11,10 +11,11 @@ public static class LumoraApplicationInsightsExtensions
     /// <remarks>
     /// Application Insights 3.1.2 and 3.2.0 build <see cref="TelemetryClient"/> with an
     /// <c>ILogger&lt;TelemetryClient&gt;</c>, while the OpenTelemetry logger provider they register needs that client.
-    /// With a connection string set, the host fails at startup with a circular dependency on <c>ILoggerFactory</c>
-    /// (microsoft/ApplicationInsights-dotnet#3252, fixed after 3.2.0). The exact registration below wins over the
-    /// open <c>Logger&lt;&gt;</c> one, so the client no longer needs the logger factory; only the SDK's own
-    /// diagnostic messages are dropped. Remove it once a released SDK has the fix (2026-12-08).
+    /// With a connection string set, resolving the logger factory (3.1.2) or the client and its tracer provider
+    /// (3.2.0) fails with a circular dependency (microsoft/ApplicationInsights-dotnet#3252; the fix is listed as
+    /// unreleased in the SDK changelog on 2026-12-19). The exact registration below wins over the open
+    /// <c>Logger&lt;&gt;</c> one, so the client no longer needs the logger factory; only the SDK's own diagnostic
+    /// messages are dropped. Remove it once a released SDK has the fix.
     /// </remarks>
     public static IServiceCollection AddLumoraApplicationInsights(this IServiceCollection services)
     {

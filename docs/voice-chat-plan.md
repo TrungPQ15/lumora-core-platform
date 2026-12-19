@@ -1,176 +1,124 @@
-# Foundry realtime voice chat
+# Voice conversations with an agent
 
-## Goal
+## Decision (2026-12-19)
 
-Use a preconfigured Microsoft Foundry Voice Agent for low-latency, two-way
-voice conversation in Lumora chat. Keep provider credentials server-side and
-retain the existing authenticated, tenant-scoped chat history and permissions.
-The Foundry portal screenshot is a behavior reference; exact visual and audio
-parity depends on the configured model, voice, browser, network, and device.
+A voice conversation runs the Lumora agent itself. Nothing is set up at the
+provider for it: no Foundry voice agent, no voice binding and no separate
+prices per agent.
 
-## Audit status
+The first version (2026-10-28) bound each Lumora agent to a voice agent that
+someone created by hand in the Foundry portal. That design had four problems:
 
-Audit date: 2026-10-28.
+- The voice agent had its own instructions, model and voice. The Lumora agent's
+  instructions, ontology context, knowledge, memory and skills were not used, so
+  the same agent answered differently by voice and by text.
+- Every agent needed a second agent at the provider, kept in step by hand, with
+  its own prices entered on the binding.
+- The chat showed the voice button for every agent, and most agents failed with
+  an error because they had no voice binding.
+- The consent text named Microsoft Foundry, which people using the app do not
+  know.
 
-**Not ready to claim Microsoft Learn parity or Playground/ChatGPT-level quality.**
-This implementation is Lumora's authenticated browser voice client for an
-existing Foundry voice agent. It is not the Foundry Playground, Preview web app,
-agent-creation flow, or telephony integration. Checked items below mean code or
-automated-test evidence exists; they do not mean live Foundry/device acceptance.
+## How it works
 
-Latest live run (2026-10-28, local API and web against the real Foundry
-project, synthetic microphone): connect, readiness, the agent's greeting, a
-spoken question with user and assistant transcripts, End (close 1000), and the
-persisted Lumora conversation all worked for Lumora agent `heroic-agent-voice`
-bound to Foundry voice agent `agent-voice`. Interruption (truncate + interrupt)
-and a second turn were verified earlier the same way against `lumora-voice`.
-Real microphones/devices and a Playground comparison are not tested.
+1. The chat asks `GET agents/{agentId}/chat/voice-availability` and shows the
+   voice button only when it returns `available: true`. Voice is available when
+   the model catalog has an enabled **RealtimeAudio** model and the agent needs
+   no session inputs before it starts.
+2. The browser gets a one-use ticket and opens the WebSocket. Its first frame is
+   `{ "type": "Authenticate", "ticket": "...", "language": "vi" }`. The language
+   is the app's language; Core maps it to a speech locale (`vi-VN`, `en-US`,
+   `ja-JP`, `ko-KR`, `zh-CN`). An unknown language leaves recognition to detect
+   it.
+3. `AgentVoiceChatService` builds the agent's definition the same way as text
+   chat: the latest published version, its instructions, the ontology pack,
+   session preparation, memory and skills, composed by
+   `AgentRunInstructions.Compose`, followed by short voice-style instructions
+   (`AgentVoiceChatService.VoiceInstructions`).
+4. Core offers the functions that answer at once and suit a conversation:
+   `knowledge.search`, `objects.query`, `memory.update`, `skills.load` and
+   `skills.read_file`. Functions that create files, propose actions, pause for a
+   form, end with typed output or call connectors stay in text chat; the agent
+   says so when asked.
+5. The AI platform opens an Azure Voice Live session in model mode with the
+   catalog model's deployment name, the instructions, the tools, a natural voice
+   for the language, Azure speech recognition, server voice activity detection
+   with interruption, noise suppression and echo cancellation.
+6. When the model calls a function, Core runs it through
+   `IOntologyFunctionRegistry` with the same tenant, user and agent scope as
+   text chat, sends the result back (at most 20,000 characters), and starts the
+   next response once the response that made the call has finished. The browser
+   receives `ToolStarted` with the function's API name so it can show a status.
+7. Core saves the conversation when the session is ready. Confirmed user
+   transcripts are saved at once; assistant transcripts only after a completed
+   response.
 
-Test agent: `agent-voice` v1 was created through the Foundry API at the user's
-request (managed `gpt-5-mini`; instructions copied from `heroic-agent-voice`
-plus a short voice-style paragraph; LLM-generated introduction greeting; audio
-and voice settings copied from `lumora-voice`). Edit or delete it in Foundry;
-Lumora does not manage it.
+## Conversations and history
 
-## Completed in code
+Voice Live keeps nothing after the session ends. The chat session stores the
+marker `voice:<session id>` in `ProviderConversationId`
+(`AgentVoiceConversations`). When the person continues the conversation in
+text, the first turn creates a Foundry conversation that starts with the
+transcript (up to the last 200 messages), and the marker is replaced by the new
+conversation ID. Deleting a conversation that has only the marker calls no
+provider.
 
-- [x] Add provider-neutral realtime voice session contracts to the AI platform.
-- [x] Use the documented .NET `ProjectsRealtimeClient` adapter path for the
-  Foundry voice endpoint. Keep model, voice, VAD, greeting, and other definition
-  settings owned by the saved Foundry agent; the client does not send
-  `session.update`.
-- [x] Stream mono PCM16 audio at 24 kHz, map streamed audio/transcript events,
-  cancel responses, clear local playback on barge-in, and request provider
-  output truncation. The actual recognition, VAD, and voice quality still come
-  from the saved Foundry definition and require live verification.
-- [x] Add adapter guard tests and register the runtime in the backend.
-- [x] Allow an authorized agent provisioning request to bind a pre-existing
-  Foundry voice-agent name and optional version; validate the voice mapping and
-  preserve it during knowledge-store provisioning.
-- [x] Add an Application-owned workflow that verifies the tenant-scoped agent,
-  ready binding, voice mode, and provider agent mapping before opening Foundry.
-- [x] Add an authenticated HTTP ticket endpoint and WebSocket relay. The
-  256-bit ticket is single-use, expires after 60 seconds, is sent in the first
-  WebSocket frame (never a URL), and is bound to the user, tenant, and agent.
-- [x] Check WebSocket Origin against the configured allowlist, recheck active
-  membership, cap concurrent sessions and frame sizes, and support cancellation
-  and output truncation.
-- [x] Read the conversation ID from the root of `session.created` (live-verified;
-  falls back to `Session.Patch`), emit Lumora readiness only after both
-  `session.created` and `session.updated`, and persist the Lumora session
-  before readiness. Keep `conversation.created` as a confirmed fallback and
-  ignore it when it repeats the same ID. SDK-fixture and Application workflow
-  tests cover the mapping, readiness gate, and persistence order.
-- [x] Persist confirmed user transcripts and assistant transcripts only after
-  completed responses, using the provider-confirmed conversation ID.
-- [x] Replace browser speech recognition/synthesis with AudioWorklet PCM16
-  capture, queued audio playback, server-VAD barge-in, local buffer clearing,
-  truncation, mute, retry, exit, and translated consent/status controls.
-- [x] Add app management UI and SDK support for selecting Text/Voice mode and
-  mapping an existing Foundry voice agent name and optional version.
-- [x] Explain in the management UI that an empty version uses Foundry's active
-  version and that repeatable tests should pin the tested version.
-- [x] Disclose that Lumora saves confirmed transcripts and Foundry may store
-  conversation audio when the saved agent's `store` setting enables it.
+## Models and cost
 
-## Microsoft Learn crosswalk
+An admin adds the voice model in the model catalog with type **RealtimeAudio**
+(shown as "Voice"). Its deployment name is the Voice Live model, for example
+`gpt-realtime-mini`, `gpt-4o-mini-realtime-preview` or a text model that Voice
+Live supports such as `gpt-5-mini`. The catalog entry needs text input and
+output prices and audio input and output prices (USD per million tokens). A
+reasoning effort may be set for reasoning models.
 
-| Article | Audit status for this browser feature |
-| --- | --- |
-| [Quickstart: Create a voice-based prompt agent](https://learn.microsoft.com/en-us/azure/foundry/agents/quickstarts/prompt-voice-agent) | Partial. Live-verified with a synthetic microphone: session-created conversation ID, `session.updated` readiness gate, greeting before the first turn, PCM streaming, transcripts, and End. Real-device behavior is not verified. |
-| [Configure a voice agent](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/configure-voice-agent) | Partial. Lumora correctly leaves the definition authoritative. The selected agent's version, greeting, input transcription, output modalities, voice, and turn detection must be checked in Foundry. |
-| [Send image input to a voice agent](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/send-image-input-to-voice-agent) | Not implemented in voice mode. The chat composer disables attachments while voice is active; current acceptance is audio-only. |
-| [Use a subagent in a Voice-based agent](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/use-subagent-voice-first-agent) | Conditional. Foundry-configured subagents are service-side behavior and have not been tested here. Lumora does not execute native client-side function tools; do not use those in the test agent until that event loop is implemented. |
-| [Integrate telephony channels with a voice agent](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/voice-agent-telephony-channels) | Out of scope. This feature is the Lumora browser channel, not Teams Phone extensibility or Twilio. |
-| [Best practices for voice-based agents](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/voice-agent-best-practice) | Partial. Authentication, consent, interruption cleanup, and explicit failure UI exist. Speech design, recognition edge cases, handoff, latency, release, and device guidance are not live-validated. |
-| [Optimize voice agent instructions](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/optimize-voice-agent-instructions) | Foundry-side task. Lumora does not edit or optimize the saved prompt. The test agent needs short spoken instructions, a deliberate greeting, tool-failure wording, and an end-of-conversation policy where applicable. |
-| [Voice agent tracing, monitoring, and evaluation](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/voice-agent-observability) | Partial. Provider failures have safe structured logs. Foundry trace availability, time-to-first-audio, barge-in metrics, evaluation, content-capture access, and retention are not verified or integrated into Lumora reporting. |
-| [Pricing for voice-based agents](https://learn.microsoft.com/en-us/azure/foundry/agents/concepts/voice-agent-pricing) | Partial. Storage is disclosed; Lumora does not reconcile voice-token usage or estimated cost. Foundry `store` defaults to false and is separate from Lumora transcript persistence. |
-| [Publish and share a voice-based agent](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/voice-agent-channels-publish) | Partial. Lumora has its own authenticated channel, not Foundry's Preview web app or phone publishing. Version override is supported but optional; pin the exact tested version for acceptance. |
-| [Migrate from Voice Live with Foundry Agent Service](https://learn.microsoft.com/en-us/azure/foundry/agents/how-to/migrate-from-voice-live) | Reviewed and applied: `ProjectsRealtimeClient`, conversation ID from `session.created`, microphone input only after `session.updated`, and the greeting streamed as its own response and persisted as an assistant message. |
+Each finished response records its tokens under the `agentVoice` usage key
+with the catalog price (version `catalog:<input>/<cached>/<output>/a<audio
+input>/<audio output>`). Voice counts against the plan's usage limits like
+chat: a used-up allowance refuses the start, and a conversation ends after the
+response that uses it up.
 
-The Learn pages are not one identical client recipe: the .NET Azure sample uses
-`ProjectsRealtimeClient` and OpenAI realtime update types, while the quickstart
-and migration text describe `session.created.conversation_id` and require
-waiting for `session.updated` before microphone input. This adapter follows the
-latter: the live payload carries `conversation_id` on the `session.created`
-root, which the SDK exposes only through `Patch`, and Lumora signals readiness
-after both events. Observed order: `session.created`, `session.updated`,
-`response.created`, greeting audio and transcript, `response.done`.
+The two audio price columns on `AiModelDeployments` are new. Every product adds
+a migration when it takes this Core version.
 
-## Must resolve before acceptance
+## Security
 
-- [x] Implement the documented `session.created.conversation_id` extraction
-  from the installed .NET SDK's JSON patch and cover it with a deterministic
-  event fixture. Keep `conversation.created` as a confirmed-ID fallback; never
-  substitute a session ID.
-- [x] Confirm the live Foundry `session.created` payload carries the
-  conversation ID (root field). Foundry-side read-back is not exercised because
-  `store` is off.
-- [ ] Greeting contract: live-verified that the configured greeting (template or
-  LLM-generated) streams automatically right after readiness and finished
-  before the caller turn in the synthetic run. Still test a real caller
-  speaking over the greeting.
-- [ ] Pin and record an immutable Foundry agent version for the test. The app
-  explains the active-version fallback, but the selected Foundry version still
-  has to be provided for this specific test.
-- [ ] Confirm the saved definition's model and voice are compatible, input
-  transcription is enabled if caller transcripts are expected, output audio and
-  transcript modalities are available, and audio formats match mono PCM16 at
-  24 kHz. No application session override should replace these settings.
-- [ ] Confirm the selected agent does not require client-executed function
-  tools. Foundry-side toolbox/MCP/subagent behavior is conditional and must be
-  exercised with the exact saved version.
-- [ ] Compare the same version in Playground and Lumora: greeting, short turn,
-  long pause, user interruption at the start/middle/end of speech, transcript,
-  audio playback, tool failure if applicable, and clean session exit. Record
-  time-to-first-audio and interruption behavior instead of claiming parity.
-- [ ] Test microphone permission, device changes, autoplay, headset/speaker
-  echo, quiet/noisy speech, mobile backgrounding, poor network, reconnect, and
-  navigation on the supported browsers/devices.
+- The session runs with the API's managed identity on the Foundry resource. The
+  Voice Live endpoint is the resource root of `MicrosoftFoundry:ProjectEndpoint`,
+  or `MicrosoftFoundry:VoiceLiveEndpoint` when set. No key is stored.
+- Bearer tokens are never put in WebSocket URLs. The upgrade uses the existing
+  cookie, and the first frame carries a 256-bit ticket that is single-use,
+  expires after 60 seconds and is bound to the user, tenant and agent.
+- The API checks the WebSocket `Origin` against the allowlist, rechecks active
+  membership, caps concurrent sessions and frame sizes, and supports
+  cancellation and output truncation.
+- Function calls run only for functions offered to the session; any other name
+  is answered with an error result.
 
-## Deferred beyond browser acceptance
+## Legacy fields
 
-- [ ] Run real-microphone sessions on target devices and verify version
-  override and tool behavior with the exact saved agent. The 2026-10-28 run
-  used a synthetic microphone and covered greeting, transcripts, audio format,
-  interruption, and End.
-- [ ] Add app-side usage/cost reconciliation and voice trace correlation; the
-  current persisted messages do not contain provider audio-token usage.
-- [ ] Support client-executed Foundry function tools if the selected voice agent
-  requires them. Server-side toolbox/MCP/subagent behavior remains managed by
-  Foundry and still needs scenario tests.
-- [ ] Replace the in-process ticket store with a shared distributed one-time
-  store or guarantee sticky routing before deploying multiple API instances.
-- [ ] Add image input during voice sessions if that article is part of product
-  acceptance. It is not part of the current audio-only test scope.
+`AgentProviderBindingEntity.InteractionMode` and its voice price fields, and
+the voice options of agent provisioning, are no longer used by voice chat. They
+stay in the schema so no column is dropped; a later cleanup can remove them.
 
-## Acceptance constraints
+## Still to verify live
 
-- Do not pass bearer tokens in WebSocket URLs. The browser uses its existing
-  authenticated cookie for the upgrade and an opaque short-lived one-use ticket
-  for tenant binding. The ticket store is currently per-process.
-- Normal CORS does not protect WebSocket upgrades; validate the `Origin` header
-  against the configured allowlist before accepting a connection.
-- Do not create Azure resources, database migrations, or apply database changes
-  as part of implementation unless separately authorized.
-- Foundry conversation storage remains controlled by the saved agent's `store`
-  setting. Lumora transcript persistence is independent; Foundry may also store
-  audio when enabled, as disclosed before microphone access.
-- Foundry voice agents and related capabilities are preview. Review the current
-  support, security, compliance, region, and pricing limitations before release.
-- Do not modify or run the reference samples under `csharp/`.
-- Persona ownership: a voice session runs the bound Foundry agent's own
-  instructions, model, voice, and greeting. The Lumora agent's Instructions
-  field is not sent, and clients cannot override instructions per session. Bind
-  each Lumora voice agent to a Foundry voice agent with the intended persona;
-  binding `heroic-agent-voice` to the teacher agent `lumora-voice` made it greet
-  as a teacher.
-- Validation in this audit: Foundry adapter tests 23/23, application voice
-  workflow tests 2/2, web tests 55/55, and web lint/typecheck pass, plus the
-  live synthetic-microphone browser run above. The full backend suite was
-  previously 204/205 because of an unrelated Development logging-threshold test
-  failure; it was not rerun here.
-- Automated tests do not establish live Foundry behavior, microphone/device
-  quality, trace availability, latency, or Playground parity. Do not claim full
-  parity until those acceptance checks pass.
+Automated tests use fakes. These need a run against the real resource on
+staging:
+
+- [ ] The managed identity can open a Voice Live session on the resource.
+- [ ] The chosen model and voice work for each app language.
+- [ ] A function call (knowledge search) is answered by voice from its result.
+- [ ] Interrupting the agent while it speaks, a long pause and ending the
+  conversation.
+- [ ] Continuing a voice conversation in text keeps the context.
+- [ ] Microphone permission, headset and speaker echo, noisy rooms, mobile
+  browsers and a poor network.
+
+## Deferred
+
+- Replace the in-process ticket store with a shared one before running several
+  API instances without sticky sessions.
+- Image input during a voice conversation.
+- Speech-to-text of the user's audio is billed by Azure separately and is not
+  part of the recorded usage.
