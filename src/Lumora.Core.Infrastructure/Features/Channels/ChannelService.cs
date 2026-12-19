@@ -33,7 +33,8 @@ public sealed partial class ChannelService(
     ISupportDirectory directory,
     IAuditLogWriter audit,
     TimeProvider time,
-    ILogger<ChannelService> logger)
+    ILogger<ChannelService> logger,
+    IChannelFileStore? files = null)
     : IAgentChannelService, IChannelWebhookService, IChannelInboxService, IChannelReplyWorker, IChannelConnectLinkService
 {
     public static readonly TimeSpan Lease = TimeSpan.FromMinutes(3);
@@ -178,9 +179,11 @@ public sealed partial class ChannelService(
         if (channel is null) return Result.Failure(ChannelErrors.NotFound);
         if (secrets.Unprotect(channel.ProtectedToken) is { } token)
             await platform.UnregisterAsync(channel.Kind, token, channel.ExternalId, cancellationToken);
-        // Its conversations and messages go with it (cascade).
+        var kept = await ChannelFilesAsync(tenantId, channel.Id, cancellationToken);
+        // Its conversations, messages and attachments go with it (cascade); then the files nothing else uses.
         db.Remove(channel);
         await db.SaveChangesAsync(cancellationToken);
+        await ReleaseAsync(kept, CancellationToken.None);
         return Result.Success();
     }
 
@@ -204,7 +207,8 @@ public sealed partial class ChannelService(
             return true; // Authenticated but not understood: acknowledged so Telegram does not resend it.
         }
         if (message is not null)
-            await StoreInboundAsync(channel, message.ChatId, message.Name, message.MessageId, message.Text, message.Kind, cancellationToken);
+            await StoreInboundAsync(channel, message.ChatId, message.Name, message.MessageId, message.Text, message.Kind,
+                message.Files, cancellationToken);
         return true;
     }
 
@@ -234,10 +238,11 @@ public sealed partial class ChannelService(
             foreach (var message in group)
             {
                 if (message.FromPage)
-                    await StorePageReplyAsync(channel, message.CustomerId, message.MessageId, message.Text, message.Kind, cancellationToken);
+                    await StorePageReplyAsync(channel, message.CustomerId, message.MessageId, message.Text, message.Kind,
+                        message.Files, cancellationToken);
                 else
                     await StoreInboundAsync(channel, message.CustomerId, null, message.MessageId, message.Text, message.Kind,
-                        cancellationToken);
+                        message.Files, cancellationToken);
             }
         }
         return true;
@@ -253,18 +258,19 @@ public sealed partial class ChannelService(
         return CryptographicOperations.FixedTimeEquals(given, expected);
     }
 
-    internal sealed record TelegramMessage(string ChatId, string? Name, string MessageId, string Text, ChannelMessageKind Kind);
+    internal sealed record TelegramMessage(string ChatId, string? Name, string MessageId, string Text, ChannelMessageKind Kind,
+        IReadOnlyList<ChannelInboundFile>? Files = null);
     /// <summary>
     /// A customer's message, or (<paramref name="FromPage"/>) one a person sent from the Page itself, for example in
     /// Meta Business Suite. <paramref name="CustomerId"/> is the customer in both cases.
     /// </summary>
     internal sealed record MessengerMessage(string PageId, string CustomerId, string MessageId, string Text, ChannelMessageKind Kind,
-        bool FromPage = false);
+        bool FromPage = false, IReadOnlyList<ChannelInboundFile>? Files = null);
 
     /// <summary>Put on every message Lumora sends through a Page; Meta returns it in the echo, so Lumora skips its own.</summary>
     public const string SentByLumora = "lumora";
 
-    // Private chats only (a bot added to a group stays silent); text or a caption, otherwise a placeholder.
+    // Private chats only (a bot added to a group stays silent); text, or a photo or file with its caption (2026-12-19).
     internal static TelegramMessage? ParseTelegram(string body)
     {
         using var document = JsonDocument.Parse(body);
@@ -284,7 +290,8 @@ public sealed partial class ChannelService(
             name = $"{first} {last}".Trim();
             if (name.Length == 0) name = from.TryGetProperty("username", out var username) ? username.GetString() : null;
         }
-        return new(chatId, name, messageId, text ?? string.Empty, isText ? ChannelMessageKind.Text : ChannelMessageKind.Attachment);
+        return new(chatId, name, messageId, text ?? string.Empty, isText ? ChannelMessageKind.Text : ChannelMessageKind.Attachment,
+            isText ? null : TelegramFiles(message));
     }
 
     // Messages and button taps sent to a Page, and echoes of what people sent from the Page outside Lumora (2026-12-07).
@@ -313,7 +320,8 @@ public sealed partial class ChannelService(
                     var echoId = message.TryGetProperty("mid", out var echoMid) ? echoMid.GetString() : null;
                     var echoText = message.TryGetProperty("text", out var echoTextValue) ? echoTextValue.GetString() : null;
                     if (metadata != SentByLumora && recipient is not null && recipient != pageId && echoId is not null)
-                        result.Add(new(pageId, recipient, echoId, echoText ?? string.Empty, KindOf(message), true));
+                        result.Add(new(pageId, recipient, echoId, echoText ?? string.Empty, KindOf(message), true,
+                            MessengerFiles(message)));
                     continue;
                 }
                 if (sender == pageId) continue;
@@ -321,7 +329,8 @@ public sealed partial class ChannelService(
                 {
                     var id = message.TryGetProperty("mid", out var mid) ? mid.GetString() : null;
                     var text = message.TryGetProperty("text", out var textValue) ? textValue.GetString() : null;
-                    if (id is not null) result.Add(new(pageId, sender, id, text ?? string.Empty, KindOf(message)));
+                    if (id is not null)
+                        result.Add(new(pageId, sender, id, text ?? string.Empty, KindOf(message), Files: MessengerFiles(message)));
                 }
                 else if (item.TryGetProperty("postback", out var postback))
                 {
@@ -344,7 +353,7 @@ public sealed partial class ChannelService(
             : ChannelMessageKind.Text;
 
     private async Task StorePageReplyAsync(AgentChannelEntity channel, string customerId, string externalMessageId, string text,
-        ChannelMessageKind kind, CancellationToken cancellationToken)
+        ChannelMessageKind kind, IReadOnlyList<ChannelInboundFile>? inbound, CancellationToken cancellationToken)
     {
         var now = Now;
         channel.LastEventAt = now;
@@ -374,8 +383,10 @@ public sealed partial class ChannelService(
         }
         conversation.NeedsReply = false;
         conversation.ReplyRequestedAt = null;
+        var received = await ReceiveFilesAsync(channel, inbound ?? [], cancellationToken);
+        if (received.Count > 0) kind = ChannelMessageKind.Attachment;
         var clipped = Clip(text, ChannelMessageEntity.MaxTextLength)!;
-        db.Add(new ChannelMessageEntity
+        var message = new ChannelMessageEntity
         {
             TenantId = conversation.TenantId,
             ConversationId = conversation.Id,
@@ -385,16 +396,26 @@ public sealed partial class ChannelService(
             ExternalMessageId = Clip(externalMessageId, 100),
             Delivery = ChannelDeliveryStatus.Sent,
             CreatedAt = now.AddTicks(1)
-        });
+        };
+        db.Add(message);
+        AddAttachments(message, received.Select(item => item.Attachment));
         conversation.LastMessagePreview = Clip(clipped, ChannelConversationEntity.MaxPreviewLength)!;
         conversation.LastMessageKind = kind;
         conversation.LastMessageAt = now;
         conversation.UpdatedAt = now;
-        await db.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch
+        {
+            await DiscardReceivedAsync(received);
+            throw;
+        }
     }
 
     private async Task StoreInboundAsync(AgentChannelEntity channel, string externalUserId, string? displayName, string externalMessageId,
-        string text, ChannelMessageKind kind, CancellationToken cancellationToken)
+        string text, ChannelMessageKind kind, IReadOnlyList<ChannelInboundFile>? inbound, CancellationToken cancellationToken)
     {
         var now = Now;
         channel.LastEventAt = now;
@@ -417,6 +438,8 @@ public sealed partial class ChannelService(
         };
         if (opened) db.Add(conversation);
         if (displayName is { Length: > 0 }) conversation.DisplayName = Clip(displayName, ChannelConversationEntity.MaxDisplayNameLength);
+        var received = await ReceiveFilesAsync(channel, inbound ?? [], cancellationToken);
+        if (received.Count > 0) kind = ChannelMessageKind.Attachment;
         var clipped = Clip(text, ChannelMessageEntity.MaxTextLength)!;
         conversation.LastMessagePreview = Clip(clipped, ChannelConversationEntity.MaxPreviewLength)!;
         conversation.LastMessageKind = kind;
@@ -443,7 +466,7 @@ public sealed partial class ChannelService(
                 conversation.NeedsReply = true;
                 break;
         }
-        db.Add(new ChannelMessageEntity
+        var message = new ChannelMessageEntity
         {
             TenantId = channel.TenantId,
             ConversationId = conversation.Id,
@@ -453,16 +476,21 @@ public sealed partial class ChannelService(
             ExternalMessageId = Clip(externalMessageId, 100),
             Delivery = ChannelDeliveryStatus.Received,
             CreatedAt = now
-        });
+        };
+        db.Add(message);
+        AddAttachments(message, received.Select(item => item.Attachment));
         if (notify) await NotifyAsync(channel, conversation, cancellationToken);
         try
         {
             await db.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException) when (opened)
+        catch (Exception exception)
         {
+            // The files stored for a message that was not saved are removed; the app delivers the message again.
+            await DiscardReceivedAsync(received);
             // Two webhooks opened the same conversation at once: the other one stored it; this message is retried by the app.
-            logger.LogInformation("Channel conversation created concurrently. ChannelId={ChannelId}", channel.Id);
+            if (opened && exception is DbUpdateException)
+                logger.LogInformation("Channel conversation created concurrently. ChannelId={ChannelId}", channel.Id);
             throw;
         }
     }
@@ -494,21 +522,28 @@ public sealed partial class ChannelService(
         if (db.Database.IsRelational()) await db.Entry(conversation).ReloadAsync(cancellationToken);
         else (conversation.LeaseOwner, conversation.LeaseExpiresAt) = (owner, now + Lease);
         var requested = conversation.ReplyRequestedAt;
-        var answered = false;
         try
         {
-            await ReplyAsync(conversation, cancellationToken);
-            answered = true;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger.LogWarning(exception, "Channel reply failed. ConversationId={ConversationId}", conversation.Id);
-            conversation.ReplyAttempts++;
-            if (conversation.ReplyAttempts >= Math.Max(1, Settings.MaxReplyAttempts))
+            var answered = false;
+            try
             {
-                await HandOffAsync(conversation, ChannelHandoffReasons.Retries, cancellationToken);
+                await ReplyAsync(conversation, cancellationToken);
                 answered = true;
             }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogWarning(exception, "Channel reply failed. ConversationId={ConversationId}", conversation.Id);
+                conversation.ReplyAttempts++;
+                if (conversation.ReplyAttempts >= Math.Max(1, Settings.MaxReplyAttempts))
+                {
+                    await HandOffAsync(conversation, ChannelHandoffReasons.Retries, cancellationToken);
+                    answered = true;
+                }
+            }
+            // Cleared while the lease is still held (2026-12-19). The save that releases the lease announces the
+            // conversation again; clearing after it let another run take the same request and answer twice. The
+            // announcement stays: it is how a message that arrived during this reply gets its own.
+            if (answered) await ClearRequestAsync(conversation, requested);
         }
         finally
         {
@@ -516,7 +551,6 @@ public sealed partial class ChannelService(
             conversation.LeaseExpiresAt = null;
             await db.SaveChangesAsync(CancellationToken.None);
         }
-        if (answered) await ClearRequestAsync(conversation, requested);
         return true;
     }
 
@@ -552,13 +586,20 @@ public sealed partial class ChannelService(
             await HandOffAsync(conversation, ChannelHandoffReasons.AgentUnavailable, cancellationToken);
             return;
         }
+        var (transcript, attachments, staged) = await AgentFilesAsync(agent, conversation, history, cancellationToken);
         var reply = await responder.ReplyAsync(agent, new ChannelReplyContext(conversation.TenantId, channel.OwnerUserId, conversation.Id,
-            channel.Kind, history.Select(message => new ChannelTranscriptLine(message.Author, message.Text, message.Kind)).ToArray()),
-            cancellationToken);
-        if (reply.Text is { Length: > 0 } text)
+            channel.Kind, transcript, attachments, staged), cancellationToken);
+        var written = await GeneratedFilesAsync(conversation, reply, cancellationToken);
+        if (reply.Text is { Length: > 0 } || written.Count > 0)
         {
-            var sent = await SendAsync(channel, conversation.ExternalUserId, text, cancellationToken);
-            AddMessage(conversation, ChannelMessageAuthor.Agent, null, text, sent);
+            // The words first, then the files the agent's code wrote.
+            var sent = reply.Text is { Length: > 0 } text
+                ? await SendAsync(channel, conversation.ExternalUserId, text, cancellationToken)
+                : new ChannelSendResult(true);
+            if (sent.Sent && written.Count > 0)
+                sent = await SendFilesAsync(channel, conversation.ExternalUserId, written.Select(item => item.File), cancellationToken);
+            AddMessage(conversation, ChannelMessageAuthor.Agent, null, reply.Text ?? string.Empty, sent,
+                written.Select(item => item.Attachment).ToArray());
         }
         if (reply.Handoff) await HandOffAsync(conversation, reply.HandoffReason ?? ChannelHandoffReasons.AgentAsked, cancellationToken);
     }
@@ -640,23 +681,27 @@ public sealed partial class ChannelService(
     }
 
     private void AddMessage(ChannelConversationEntity conversation, ChannelMessageAuthor author, Guid? staffUserId, string text,
-        ChannelSendResult sent)
+        ChannelSendResult sent, IReadOnlyCollection<ChannelAttachmentEntity>? attachments = null)
     {
         var now = Now;
         var clipped = Clip(text, ChannelMessageEntity.MaxTextLength)!;
-        db.Add(new ChannelMessageEntity
+        var kind = attachments is { Count: > 0 } ? ChannelMessageKind.Attachment : ChannelMessageKind.Text;
+        var message = new ChannelMessageEntity
         {
             TenantId = conversation.TenantId,
             ConversationId = conversation.Id,
             Author = author,
+            Kind = kind,
             StaffUserId = staffUserId,
             Text = clipped,
             Delivery = sent.Sent ? ChannelDeliveryStatus.Sent : ChannelDeliveryStatus.Failed,
             Error = sent.Sent ? null : Clip(sent.Error, 500),
             CreatedAt = now
-        });
+        };
+        db.Add(message);
+        AddAttachments(message, attachments ?? []);
         conversation.LastMessagePreview = Clip(clipped, ChannelConversationEntity.MaxPreviewLength)!;
-        conversation.LastMessageKind = ChannelMessageKind.Text;
+        conversation.LastMessageKind = kind;
         conversation.LastMessageAt = now;
         conversation.UpdatedAt = now;
     }
@@ -714,14 +759,25 @@ public sealed partial class ChannelService(
         ChannelReplyRequest request, CancellationToken cancellationToken)
     {
         var text = request.Text?.Trim() ?? string.Empty;
-        if (text.Length == 0) return Result<ChannelConversationDetail>.Failure(ChannelErrors.EmptyText);
+        var ids = request.AttachmentIds ?? [];
+        if (ids.Count > ChannelAttachmentRules.MaxPerMessage) return Result<ChannelConversationDetail>.Failure(ChannelAttachmentErrors.TooMany);
+        if (ids.Distinct().Count() != ids.Count) return Result<ChannelConversationDetail>.Failure(ChannelAttachmentErrors.Invalid);
+        if (text.Length == 0 && ids.Count == 0) return Result<ChannelConversationDetail>.Failure(ChannelErrors.EmptyText);
         if (text.Length > MaxStaffTextLength) return Result<ChannelConversationDetail>.Failure(ChannelErrors.TextTooLong);
         var conversation = await TrackedAsync(tenantId, conversationId, cancellationToken);
         if (conversation is null) return Result<ChannelConversationDetail>.Failure(ChannelErrors.ConversationNotFound);
         if (!conversation.Channel.IsEnabled) return Result<ChannelConversationDetail>.Failure(ChannelErrors.NotFound);
         if (!CanReply(conversation)) return Result<ChannelConversationDetail>.Failure(ChannelErrors.ReplyWindowClosed);
-        var sent = await SendAsync(conversation.Channel, conversation.ExternalUserId, text, cancellationToken);
-        AddMessage(conversation, ChannelMessageAuthor.Staff, userId, text, sent);
+        var outgoing = await ReplyFilesAsync(tenantId, userId, conversationId, ids, cancellationToken);
+        if (outgoing is null) return Result<ChannelConversationDetail>.Failure(ChannelAttachmentErrors.NotFound);
+        // The words first, then the files, as one message in the inbox.
+        var sent = text.Length > 0
+            ? await SendAsync(conversation.Channel, conversation.ExternalUserId, text, cancellationToken)
+            : new ChannelSendResult(true);
+        if (sent.Sent && outgoing.Count > 0)
+            sent = await SendFilesAsync(conversation.Channel, conversation.ExternalUserId, outgoing.Select(item => item.File),
+                cancellationToken);
+        AddMessage(conversation, ChannelMessageAuthor.Staff, userId, text, sent, outgoing.Select(item => item.Attachment).ToArray());
         if (sent.Sent)
         {
             // Replying takes the conversation over: the agent stays silent until it is given back.
@@ -804,9 +860,16 @@ public sealed partial class ChannelService(
         var staff = await NamesAsync(messages.Where(message => message.StaffUserId != null).Select(message => message.StaffUserId!.Value),
             cancellationToken);
         var summary = (await ResponsesAsync([conversation], cancellationToken))[0];
+        var messageIds = messages.Select(message => message.Id).ToArray();
+        var attachments = (await db.Set<ChannelAttachmentEntity>().AsNoTracking()
+                .Where(item => item.ConversationId == conversation.Id && item.MessageId != null && messageIds.Contains(item.MessageId.Value))
+                .OrderBy(item => item.CreatedAt)
+                .ToListAsync(cancellationToken))
+            .ToLookup(item => item.MessageId!.Value);
         return new(summary, messages.Select(message => new ChannelMessageResponse(message.Id, message.Author.ToString(),
             message.Kind.ToString(), message.StaffUserId, message.StaffUserId is Guid id ? staff.GetValueOrDefault(id) : null, message.Text,
-            message.Delivery.ToString(), message.Error, message.CreatedAt)).ToArray());
+            message.Delivery.ToString(), message.Error, message.CreatedAt,
+            attachments[message.Id].Select(ChannelAttachmentRules.Response).ToArray() is { Length: > 0 } kept ? kept : null)).ToArray());
     }
 
     private async Task<IReadOnlyList<ChannelConversationResponse>> ResponsesAsync(IReadOnlyList<ChannelConversationEntity> rows,

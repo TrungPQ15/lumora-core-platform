@@ -9,7 +9,9 @@ public enum FilePurpose
     PackSource = 4,
     // Phase 12: an ontology's uploaded OWL/Turtle model and its R2RML mapping.
     OntologyModel = 5,
-    OntologyMapping = 6
+    OntologyMapping = 6,
+    // 2026-12-19: a photo or file of a Messenger or Telegram conversation.
+    ChannelAttachment = 7
 }
 
 public enum FileStatus

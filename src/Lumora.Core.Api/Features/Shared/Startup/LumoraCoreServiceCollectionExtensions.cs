@@ -898,6 +898,8 @@ public static class LumoraCoreServiceCollectionExtensions
             .RemoveAllLoggers();
         services.AddScoped<Lumora.Core.Application.Features.Channels.IChannelAgentResponder,
             Lumora.Core.Application.Features.Channels.ChannelAgentResponder>();
+        services.AddScoped<Lumora.Core.Application.Features.Channels.IChannelFileStore,
+            Lumora.Core.Application.Features.Channels.ChannelFileStore>();
         services.AddScoped<Lumora.Core.Infrastructure.Features.Channels.ChannelService>();
         services.AddScoped<Lumora.Core.Application.Features.Channels.IAgentChannelService>(provider =>
             provider.GetRequiredService<Lumora.Core.Infrastructure.Features.Channels.ChannelService>());

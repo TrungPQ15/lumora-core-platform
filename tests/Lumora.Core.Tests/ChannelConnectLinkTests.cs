@@ -585,6 +585,12 @@ public sealed class ChannelConnectLinkTests
         public Task<ChannelSendResult> SendTextAsync(ChannelKind kind, string token, string externalId, string recipientId, string text,
             CancellationToken cancellationToken) => Task.FromResult(new ChannelSendResult(true));
 
+        public Task<ChannelDownload> DownloadAsync(ChannelKind kind, string token, ChannelInboundFile file, long maxBytes,
+            CancellationToken cancellationToken) => Task.FromResult(ChannelDownload.Failed);
+
+        public Task<ChannelSendResult> SendFileAsync(ChannelKind kind, string token, string externalId, string recipientId,
+            ChannelOutboundFile file, CancellationToken cancellationToken) => Task.FromResult(new ChannelSendResult(true));
+
         public Task<string?> ExchangeFacebookCodeAsync(string code, string redirectUri, CancellationToken cancellationToken)
         {
             Codes.Add((code, redirectUri));
