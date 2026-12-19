@@ -7,7 +7,7 @@
     <Version>1.2.0</Version>
     <!-- Lumora platform packages from GitHub Packages; each platform repository releases its own versions. -->
     <LumoraAiPlatformVersion>2.0.0</LumoraAiPlatformVersion>
-    <LumoraIdentityPlatformVersion>1.0.0</LumoraIdentityPlatformVersion>
+    <LumoraIdentityPlatformVersion>1.0.1</LumoraIdentityPlatformVersion>
     <Authors>Lumora</Authors>
     <Company>Lumora</Company>
     <Description>Lumora Core: identity, tenants, access control, billing, agents, ontology, files, notifications, help center and audit for Lumora products. Private package.</Description>
