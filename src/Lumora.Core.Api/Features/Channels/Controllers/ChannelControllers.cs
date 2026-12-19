@@ -2,6 +2,7 @@ using System.Text;
 using Lumora.Core.Api.Constants;
 using Lumora.Core.Api.Extensions;
 using Lumora.Core.Api.Middlewares;
+using Lumora.Core.Application.Features.Agents.Contracts;
 using Lumora.Core.Application.Features.Channels;
 using Lumora.Core.Application.Features.Tenants.Errors;
 using Lumora.Core.Application.Interfaces;
@@ -222,12 +223,50 @@ public sealed class InboxController(IChannelInboxService inbox, ICurrentUser cur
     public Task<ActionResult<ChannelConversationDetail>> Close(Guid conversationId, CancellationToken cancellationToken) =>
         RunAsync((tenantId, userId) => inbox.CloseAsync(tenantId, userId, conversationId, cancellationToken));
 
-    private async Task<ActionResult<ChannelConversationDetail>> RunAsync(
-        Func<Guid, Guid, Task<Lumora.Core.Application.Common.Result<ChannelConversationDetail>>> action)
+    // ---- A person's files for a reply (2026-12-19), uploaded like chat attachments ----
+
+    [HttpPost("{conversationId:guid}/attachments")]
+    [Authorize(Policy = Permissions.Inbox.Use)]
+    [EndpointSummary("Issue a five-minute create-only upload for a file to send to the customer")]
+    public Task<ActionResult<ChatAttachmentUploadResponse>> CreateAttachment(Guid conversationId,
+        [FromBody] CreateChannelAttachmentRequest request, CancellationToken cancellationToken) =>
+        RunAsync((tenantId, userId) => inbox.CreateAttachmentAsync(tenantId, userId, conversationId, request, cancellationToken));
+
+    [HttpPost("{conversationId:guid}/attachments/{attachmentId:guid}/verify")]
+    [Authorize(Policy = Permissions.Inbox.Use)]
+    [EndpointSummary("Verify an uploaded file's size, type and content before it is sent")]
+    public Task<ActionResult<ChannelAttachmentResponse>> VerifyAttachment(Guid conversationId, Guid attachmentId,
+        CancellationToken cancellationToken) =>
+        RunAsync((tenantId, userId) => inbox.VerifyAttachmentAsync(tenantId, userId, conversationId, attachmentId, cancellationToken));
+
+    [HttpDelete("{conversationId:guid}/attachments/{attachmentId:guid}")]
+    [Authorize(Policy = Permissions.Inbox.Use)]
+    [EndpointSummary("Remove an uploaded file that was not sent")]
+    public async Task<IActionResult> DeleteAttachment(Guid conversationId, Guid attachmentId, CancellationToken cancellationToken)
     {
         if (currentUser.UserId is not Guid userId) return this.UnauthorizedError();
-        if (currentUser.TenantId is not Guid tenantId) return this.ToErrorResult<ChannelConversationDetail>(TenantErrors.MembershipRequired);
+        if (currentUser.TenantId is not Guid tenantId) return this.ToErrorResult(TenantErrors.MembershipRequired);
+        var result = await inbox.DeleteAttachmentAsync(tenantId, userId, conversationId, attachmentId, cancellationToken);
+        return result.IsSuccess ? NoContent() : this.ToErrorResult(result.Error!);
+    }
+
+    [HttpGet("{conversationId:guid}/attachments/{attachmentId:guid}/link")]
+    [Authorize(Policy = Permissions.Inbox.Use)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    [EndpointSummary("A read-only link to a file of the conversation that expires after five minutes")]
+    public Task<ActionResult<ChatAttachmentLink>> AttachmentLink(Guid conversationId, Guid attachmentId,
+        CancellationToken cancellationToken) =>
+        RunAsync((tenantId, _) => inbox.LinkAttachmentAsync(tenantId, conversationId, attachmentId, cancellationToken));
+
+    private Task<ActionResult<ChannelConversationDetail>> RunAsync(
+        Func<Guid, Guid, Task<Lumora.Core.Application.Common.Result<ChannelConversationDetail>>> action) =>
+        RunAsync<ChannelConversationDetail>(action);
+
+    private async Task<ActionResult<T>> RunAsync<T>(Func<Guid, Guid, Task<Lumora.Core.Application.Common.Result<T>>> action)
+    {
+        if (currentUser.UserId is not Guid userId) return this.UnauthorizedError();
+        if (currentUser.TenantId is not Guid tenantId) return this.ToErrorResult<T>(TenantErrors.MembershipRequired);
         var result = await action(tenantId, userId);
-        return result.IsSuccess ? Ok(result.Value) : this.ToErrorResult<ChannelConversationDetail>(result.Error!);
+        return result.IsSuccess ? Ok(result.Value) : this.ToErrorResult<T>(result.Error!);
     }
 }

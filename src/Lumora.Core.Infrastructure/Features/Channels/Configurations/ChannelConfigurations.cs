@@ -96,3 +96,27 @@ public sealed class ChannelConnectLinkConfiguration : IEntityTypeConfiguration<C
         builder.HasOne<AgentChannelEntity>().WithMany().HasForeignKey(value => value.ChannelId).OnDelete(DeleteBehavior.SetNull);
     }
 }
+
+public sealed class ChannelAttachmentConfiguration : IEntityTypeConfiguration<ChannelAttachmentEntity>
+{
+    public void Configure(EntityTypeBuilder<ChannelAttachmentEntity> builder)
+    {
+        builder.ToTable(ChannelTableNames.Attachments);
+        builder.HasKey(value => value.Id);
+        builder.Property(value => value.Id).ValueGeneratedNever();
+        builder.Property(value => value.FileName).HasMaxLength(ChannelAttachmentEntity.MaxFileNameLength).IsRequired();
+        builder.Property(value => value.ContentType).HasMaxLength(ChannelAttachmentEntity.MaxContentTypeLength).IsRequired();
+        builder.Property(value => value.Status).HasConversion<string>().HasMaxLength(20);
+        builder.Property(value => value.ProviderFileId).HasMaxLength(200);
+        builder.HasIndex(value => new { value.ConversationId, value.MessageId });
+        builder.HasIndex(value => new { value.TenantId, value.FileId });
+        builder.HasOne<TenantEntity>().WithMany().HasForeignKey(value => value.TenantId).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<ChannelConversationEntity>().WithMany().HasForeignKey(value => value.ConversationId)
+            .OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<ChannelMessageEntity>().WithMany().HasForeignKey(value => value.MessageId).OnDelete(DeleteBehavior.Cascade);
+        // Files are marked deleted, never removed, while a record points at them (as for chat attachments).
+        builder.HasOne(value => value.File).WithMany().HasForeignKey(value => new { value.TenantId, value.FileId })
+            .HasPrincipalKey(file => new { file.TenantId, file.Id }).OnDelete(DeleteBehavior.Cascade);
+        builder.HasOne<UserEntity>().WithMany().HasForeignKey(value => value.UploadedByUserId).OnDelete(DeleteBehavior.SetNull);
+    }
+}

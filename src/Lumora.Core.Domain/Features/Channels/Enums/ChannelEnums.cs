@@ -42,3 +42,18 @@ public enum ChannelDeliveryStatus
     Sent = 2,
     Failed = 3
 }
+
+/// <summary>What became of a channel attachment (2026-12-19). Stored as text.</summary>
+public enum ChannelAttachmentStatus
+{
+    /// <summary>A person's upload, granted and not verified yet.</summary>
+    Pending = 1,
+    /// <summary>The bytes are kept: the agent and the inbox can read them.</summary>
+    Ready = 2,
+    /// <summary>A kind Lumora does not keep (video, voice note, animated sticker, unknown file type).</summary>
+    Unsupported = 3,
+    /// <summary>Larger than the attachment limit (10 MB).</summary>
+    TooLarge = 4,
+    /// <summary>The app's file could not be downloaded or stored.</summary>
+    Failed = 5
+}

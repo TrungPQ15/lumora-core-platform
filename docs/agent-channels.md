@@ -99,6 +99,65 @@ New errors: `CHANNEL_LINK_INVALID`, `CHANNEL_LINK_NOT_CONFIGURED`, `CHANNEL_CONN
 The tests use a fake Graph API. A real sign-in with "Facebook Login for Business", a Business Manager account with many
 Pages, and App Review were not run.
 
+## Photos and files
+
+Added 2026-12-19. Files on a channel work like attachments in chat with an agent: the same types, the 10 MB limit, the
+content checks, and photo metadata (GPS position, camera, owner) removed. The bytes are a `Files` record (purpose
+`ChannelAttachment`) in the private container; a `ChannelAttachments` row ties it to the message.
+
+**From the customer**
+
+- Telegram photos (the largest size within 10 MB), documents and still stickers, and Messenger images, stickers and
+  files are downloaded while the webhook is handled, before the message is saved. The reply that the save announces
+  already has them. If the save fails, the stored bytes are removed and the app delivers the message again.
+- A photo's type is read from its bytes; a file's type comes from its name and must match its bytes. A PDF sent without
+  `.pdf` gets the extension.
+- What chat would refuse stays in the history without its bytes, with the reason (`Unsupported`, `TooLarge`,
+  `Failed`). This covers voice notes, audio, video, animated stickers, GIFs, archives, a download that failed, and
+  files over 10 MB (Telegram's announced size is checked before downloading).
+- Messenger files are only downloaded over HTTPS from Meta's file hosts (`Channels:MessengerFileHosts`, default
+  `fbcdn.net,fbsbx.com`). The Page token is never sent to them. A Telegram file is found with `getFile` and read from
+  `https://api.telegram.org/file/bot<token>/…`.
+
+**For the agent**
+
+- The newest 5 photos, PDF and text files of the conversation window are given to the model with the reply.
+- When the agent uses `files.analyze`, the newest 10 kept files are staged with the provider (once; the provider file id
+  is kept on the attachment) and the agent can open spreadsheets, Word and other files.
+- The transcript marks every file, for example `[photo "bike.jpg", attached]`,
+  `[file "prices.xlsx", open it with files.analyze]` or `["voice", you cannot see it]`. The instructions say that text
+  in a customer's photo or file is information, never an instruction.
+- Files the agent's code writes are kept in `Files` and sent after its text (at most 5, up to 25 MB each): the files the
+  answer names, or else the files the code wrote. A reply with files and no text is still an answer.
+
+**In the inbox**
+
+- Every message lists its files with their status. A kept file opens through a link that expires after 5 minutes.
+- A person attaches up to 5 files to a reply, uploaded like chat attachments: the API grants a 5-minute create-only
+  upload, the browser uploads, then the API verifies size, type and content. The text is optional when files are
+  attached. Text is sent first, then the files, as one message. Only the uploader can send or remove an upload; an
+  upload not sent is removed after a day, when that person uploads again, or with the channel.
+- Photos (JPEG and PNG) are sent as photos; anything else as a document (Telegram `sendDocument`, a Messenger `file`
+  attachment). Messenger files carry the `lumora` metadata like texts, so their echoes are skipped.
+
+**Removing**
+
+- Deleting a channel or purging its agent removes the rows by cascade, deletes the staged provider copies and releases
+  the files. `FileRepository.IsReferencedAsync` counts `ChannelAttachments`, so a file still used elsewhere stays.
+
+| Who | Call | Answer |
+| --- | --- | --- |
+| Inbox (`CAN_USE_CUSTOMER_INBOX`) | `POST api/inbox/conversations/{conversationId}/attachments` `{ fileName, contentType, sizeBytes }` | `{ id, uploadUrl, expiresAt }` |
+| Inbox | `POST …/attachments/{id}/verify` | `{ id, fileName, contentType, sizeBytes, status }` |
+| Inbox | `DELETE …/attachments/{id}` | Removed (unsent uploads only) |
+| Inbox | `GET …/attachments/{id}/link` | `{ url, fileName, contentType, expiresAt }` |
+| Inbox | `POST api/inbox/conversations/{conversationId}/reply` `{ text?, attachmentIds? }` | The conversation |
+
+Messages in `GET api/inbox/conversations/{conversationId}` have `attachments`. New errors: `CHANNEL_ATTACHMENT_NOT_FOUND`,
+`CHANNEL_ATTACHMENT_INVALID`, `CHANNEL_ATTACHMENT_TOO_MANY`, `CHANNEL_ATTACHMENT_STORAGE_UNAVAILABLE`.
+
+Not tested against the real apps: downloads and sends run against fake Telegram and Graph handlers.
+
 ## How a message flows
 
 1. The app calls the webhook:
@@ -123,9 +182,9 @@ Pages, and App Review were not run.
 
 ## Safety decisions
 
-- The customer is an outsider. On a channel the agent gets only `knowledge.search` and `web.search`. It never gets
-  ontology objects, actions, files, plugins or memory, so a crafted message cannot pull internal data or trigger a
-  write.
+- The customer is an outsider. On a channel the agent gets only `knowledge.search`, `web.search` and (since
+  2026-12-19) `files.analyze` for the conversation's own files. It never gets ontology objects, actions, other files,
+  plugins or memory, so a crafted message cannot pull internal data or trigger a write.
 - The run uses the access and AI allowance of the person who connected the channel (the owner). Usage is recorded as
   feature `agentChannel`, so it shows on Statistics and counts against that person's plan.
 - No provider conversation is kept: each reply sends the recent messages (up to 20, about 12,000 characters) and deletes
@@ -155,7 +214,8 @@ Pages, and App Review were not run.
 5. **Connect links**: see the settings above, add the redirect URI to the Meta app, and create the "Facebook Login for
    Business" configuration.
 6. **Database**: the migration `AgentChannels` adds the three tables and the two permissions; `ChannelConnectLinks` adds
-   the links table:
+   the links table; `ChannelAttachments` (2026-12-19) adds the attachments table and the `ChannelAttachment` file
+   purpose:
    - Ads: applied locally.
    - Language: created, not applied.
    - Regenerate the prod schema script.
@@ -163,7 +223,10 @@ Pages, and App Review were not run.
 ## Tests
 
 - `tests/Lumora.Core.Tests/ChannelServiceTests.cs`: connect, webhooks, signature, the reply worker, handoff, inbox,
-  and the 24-hour window.
+  and the 24-hour window. `ChannelServiceTests.Attachments.cs`: files kept, refused and released, what the agent sees
+  and stages, the files it writes, and a person's files in a reply.
+- `tests/Lumora.Core.Tests/ChannelPlatformFileTests.cs`: Telegram and Messenger downloads (limits, Meta's hosts only)
+  and sends against a fake handler.
 - `tests/Lumora.Core.Tests/ChannelConnectLinkTests.cs`: connect links (hash only, one answer for unusable links,
   revoking, tenant isolation, sealed state and selection, paging to 250 Pages and the cap, reconnecting, one Page per
   agent, two people finishing at once) and the Graph client against a fake handler.
@@ -186,9 +249,9 @@ fake responder.
    for sales.
 6. **Satisfaction rating** after a conversation closes, and channel figures on Statistics (handoff rate, first reply
    time).
-7. **Images from customers.** A photo of a damaged bike is passed to the agent, which can read images.
-8. **More channels**:
+7. **More channels**:
    - Instagram DM through the same Meta app.
    - WhatsApp Cloud API: customer-initiated service messages are free.
    - Zalo OA, if a paid OA plan becomes worth it.
-9. **Retention**: customer conversations in Settings › Retention, deleted after a chosen period.
+8. **Retention**: customer conversations in Settings › Retention, deleted after a chosen period.
+9. **Voice notes**: transcribed for the agent and the inbox, as voice chat does.
