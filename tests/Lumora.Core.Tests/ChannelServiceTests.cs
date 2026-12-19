@@ -13,7 +13,7 @@ using Xunit;
 namespace Lumora.Core.Tests;
 
 /// <summary>2026-12-07: an agent answers customers on Telegram and Messenger, and hands them to a person when needed.</summary>
-public sealed class ChannelServiceTests
+public sealed partial class ChannelServiceTests
 {
     private const string BotToken = "123456789:AAEbikeRentalTestTokenValue_123";
     private const string AppSecret = "messenger-app-secret";
@@ -165,7 +165,15 @@ public sealed class ChannelServiceTests
         var line = Assert.Single(fixture.Responder.Seen!.Transcript);
         var text = ChannelAgentResponder.TranscriptMessage(fixture.Responder.Seen);
         Assert.Equal(ChannelMessageKind.Attachment, line.Kind);
-        Assert.Contains($"Customer: {ChannelAgentResponder.AttachmentForAgent} The chain is broken", text);
+        // 2026-12-19: the photo could not be downloaded here, so it is kept as "not kept" and the agent is told so.
+        Assert.Equal(ChannelFileUse.NotKept, Assert.Single(line.Files!).Use);
+        Assert.Contains("Customer: [\"photo\", you cannot see it] The chain is broken", text);
+        // Messages from before files were kept still read as an attachment the agent cannot see.
+        var legacy = ChannelAgentResponder.TranscriptMessage(fixture.Responder.Seen with
+        {
+            Transcript = [new(ChannelMessageAuthor.Customer, "The chain is broken", ChannelMessageKind.Attachment)]
+        });
+        Assert.Contains($"Customer: {ChannelAgentResponder.AttachmentForAgent} The chain is broken", legacy);
     }
 
     [Fact]
@@ -310,6 +318,7 @@ public sealed class ChannelServiceTests
         public Guid AgentId { get; }
         public FakePlatform Platform { get; } = new();
         public FakeResponder Responder { get; } = new();
+        public FakeChannelFiles Files { get; } = new();
         public ChannelService Service { get; }
 
         public Fixture(bool messenger = true, string? publicUrl = "https://api.bikerental.example/")
@@ -328,7 +337,7 @@ public sealed class ChannelServiceTests
                 MessengerVerifyToken = messenger ? "verify-me" : null
             };
             Service = new ChannelService(Db, Platform, new AgentChatCommandServiceFactory.TestSecrets(), Options.Create(settings),
-                Responder, directory, new Phase12Tests.NoAudit(), TimeProvider.System, NullLogger<ChannelService>.Instance);
+                Responder, directory, new Phase12Tests.NoAudit(), TimeProvider.System, NullLogger<ChannelService>.Instance, Files);
         }
 
         public async Task<AgentChannelEntity> ConnectTelegramAsync()
@@ -346,6 +355,28 @@ public sealed class ChannelServiceTests
         public bool Accept { get; set; } = true;
         public List<(string ExternalId, string Url, string Secret)> Registrations { get; } = [];
         public List<(string Recipient, string Text)> Sent { get; } = [];
+        /// <summary>The bytes each file source downloads to; any other source fails.</summary>
+        public Dictionary<string, byte[]> Downloads { get; } = [];
+        public List<ChannelInboundFile> Requested { get; } = [];
+        public List<(string Recipient, ChannelOutboundFile File)> FilesSent { get; } = [];
+        public bool FailFiles { get; set; }
+
+        public Task<ChannelDownload> DownloadAsync(ChannelKind kind, string token, ChannelInboundFile file, long maxBytes,
+            CancellationToken cancellationToken)
+        {
+            Requested.Add(file);
+            return Task.FromResult(file.Source is { } source && Downloads.TryGetValue(source, out var bytes)
+                ? bytes.LongLength > maxBytes ? ChannelDownload.TooLarge : new ChannelDownload(bytes, ChannelAttachmentStatus.Ready)
+                : ChannelDownload.Failed);
+        }
+
+        public Task<ChannelSendResult> SendFileAsync(ChannelKind kind, string token, string externalId, string recipientId,
+            ChannelOutboundFile file, CancellationToken cancellationToken)
+        {
+            if (FailFiles) return Task.FromResult(new ChannelSendResult(false, "HTTP 400"));
+            FilesSent.Add((recipientId, file));
+            return Task.FromResult(new ChannelSendResult(true));
+        }
 
         public Task<ChannelAccount?> IdentifyAsync(ChannelKind kind, string token, string? pageId, CancellationToken cancellationToken) =>
             Task.FromResult<ChannelAccount?>(!Accept ? null

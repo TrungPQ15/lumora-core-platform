@@ -148,6 +148,119 @@ public sealed partial class ChannelPlatformClient(
         }
     }
 
+    // ---- Files (2026-12-19). A Telegram file address carries the bot token, like every Bot API path; a Messenger
+    // attachment address comes from a signed webhook and is fetched only on Meta's CDN hosts, without the Page token. ----
+
+    public async Task<ChannelDownload> DownloadAsync(ChannelKind kind, string token, ChannelInboundFile file, long maxBytes,
+        CancellationToken cancellationToken)
+    {
+        if (!file.Downloadable) return ChannelDownload.Failed;
+        if (file.SizeBytes > maxBytes) return ChannelDownload.TooLarge;
+        try
+        {
+            Uri address;
+            if (kind == ChannelKind.Telegram)
+            {
+                using var response = await http.PostAsJsonAsync(Telegram(token, "getFile"), new { file_id = file.Source }, Json,
+                    cancellationToken);
+                if (!response.IsSuccessStatusCode) return ChannelDownload.Failed;
+                using var document = await ReadAsync(response, cancellationToken);
+                if (document?.RootElement.TryGetProperty("result", out var result) != true ||
+                    !result.TryGetProperty("file_path", out var pathValue) || pathValue.GetString() is not { Length: > 0 } path ||
+                    path.Contains("..", StringComparison.Ordinal))
+                    return ChannelDownload.Failed;
+                if (result.TryGetProperty("file_size", out var size) && size.TryGetInt64(out var bytes) && bytes > maxBytes)
+                    return ChannelDownload.TooLarge;
+                address = new Uri($"{Settings.TelegramApiBaseUrl.TrimEnd('/')}/file/bot{token}/{path.TrimStart('/')}");
+            }
+            else
+            {
+                if (!Uri.TryCreate(file.Source, UriKind.Absolute, out var source) || !MessengerFileHost(source))
+                {
+                    logger.LogWarning("Channel file refused: its address is not on Meta's file hosts. Kind={Kind}", kind);
+                    return ChannelDownload.Failed;
+                }
+                address = source;
+            }
+            using var request = new HttpRequestMessage(HttpMethod.Get, address);
+            using var download = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
+            if (!download.IsSuccessStatusCode)
+            {
+                logger.LogWarning("Channel file download failed. Kind={Kind}, Status={Status}", kind, (int)download.StatusCode);
+                return ChannelDownload.Failed;
+            }
+            if (download.Content.Headers.ContentLength > maxBytes) return ChannelDownload.TooLarge;
+            await using var stream = await download.Content.ReadAsStreamAsync(cancellationToken);
+            using var buffer = new MemoryStream();
+            var chunk = new byte[81920];
+            int read;
+            while ((read = await stream.ReadAsync(chunk, cancellationToken)) > 0)
+            {
+                if (buffer.Length + read > maxBytes) return ChannelDownload.TooLarge;
+                buffer.Write(chunk, 0, read);
+            }
+            return buffer.Length == 0
+                ? ChannelDownload.Failed
+                : new(buffer.ToArray(), Domain.Enums.ChannelAttachmentStatus.Ready, download.Content.Headers.ContentType?.MediaType);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or JsonException)
+        {
+            logger.LogWarning("Channel file download failed. Kind={Kind}, ErrorType={ErrorType}", kind, exception.GetType().Name);
+            return ChannelDownload.Failed;
+        }
+    }
+
+    private bool MessengerFileHost(Uri address) =>
+        address.Scheme == Uri.UriSchemeHttps && address.IsDefaultPort &&
+        Settings.MessengerFileHosts.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Any(host => address.Host.Equals(host, StringComparison.OrdinalIgnoreCase) ||
+                address.Host.EndsWith("." + host, StringComparison.OrdinalIgnoreCase));
+
+    public async Task<ChannelSendResult> SendFileAsync(ChannelKind kind, string token, string externalId, string recipientId,
+        ChannelOutboundFile file, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var form = new MultipartFormDataContent();
+            var content = new ByteArrayContent(file.Bytes);
+            content.Headers.ContentType = new MediaTypeHeaderValue(file.ContentType);
+            HttpResponseMessage response;
+            if (kind == ChannelKind.Telegram)
+            {
+                form.Add(new StringContent(recipientId), "chat_id");
+                var field = file.IsPhoto ? "photo" : "document";
+                form.Add(content, field, file.FileName);
+                response = await http.PostAsync(Telegram(token, file.IsPhoto ? "sendPhoto" : "sendDocument"), form, cancellationToken);
+            }
+            else
+            {
+                form.Add(new StringContent(JsonSerializer.Serialize(new { id = recipientId }, Json)), "recipient");
+                form.Add(new StringContent("RESPONSE"), "messaging_type");
+                form.Add(new StringContent(JsonSerializer.Serialize(new
+                {
+                    attachment = new { type = file.IsPhoto ? "image" : "file", payload = new { is_reusable = false } },
+                    metadata = ChannelService.SentByLumora
+                }, Json)), "message");
+                form.Add(content, "filedata", file.FileName);
+                using var request = Graph(HttpMethod.Post, token, $"{externalId}/messages");
+                request.Content = form;
+                response = await http.SendAsync(request, cancellationToken);
+            }
+            using (response)
+            {
+                if (response.IsSuccessStatusCode) return new(true);
+                var error = await SendErrorAsync(kind, response, cancellationToken);
+                logger.LogWarning("Channel file send failed. Kind={Kind}, Status={Status}, PlatformCode={PlatformCode}, PlatformSubcode={PlatformSubcode}",
+                    kind, (int)response.StatusCode, error.Code, error.Subcode);
+                return new(false, error.Summary);
+            }
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return new(false, exception.GetType().Name);
+        }
+    }
+
     // 2026-12-16: a staff reply on Messenger failed with only "HTTP 400" to go on. Facebook's error code and subcode (and
     // Telegram's error_code) name the reason; they are numbers, so they are logged and kept on the message. The error's
     // message text is not kept: it can quote the customer's or the Page's data.

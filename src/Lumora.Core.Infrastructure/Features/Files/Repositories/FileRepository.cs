@@ -36,7 +36,9 @@ public sealed class FileRepository(CoreDbContext context) : IFileRepository
         await context.OntologySourceFile
             .AnyAsync(item => item.TenantId == tenantId && item.FileId == fileId, cancellationToken) ||
         await context.OntologyPack
-            .AnyAsync(item => item.TenantId == tenantId && (item.ModelFileId == fileId || item.MappingFileId == fileId), cancellationToken);
+            .AnyAsync(item => item.TenantId == tenantId && (item.ModelFileId == fileId || item.MappingFileId == fileId), cancellationToken) ||
+        await context.Set<ChannelAttachmentEntity>()
+            .AnyAsync(item => item.TenantId == tenantId && item.FileId == fileId, cancellationToken);
 
     public async Task<string?> FindProviderFileAsync(
         Guid tenantId, Guid agentId, string contentSha256, string contentType, CancellationToken cancellationToken) =>

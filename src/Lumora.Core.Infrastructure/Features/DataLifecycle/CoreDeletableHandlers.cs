@@ -108,9 +108,22 @@ public sealed class AgentDeletableHandler(CoreDbContext db, IAgentCommandService
             .Select(x => new { x.TenantId, x.FileId }).ToListAsync(cancellationToken);
         var knowledgeFiles = await db.AgentKnowledgeFile.AsNoTracking().Where(x => x.TenantId == tenant && x.AgentId == id)
             .Select(x => new { x.TenantId, x.FileId }).ToListAsync(cancellationToken);
+        // Photos and files of its messaging channels (2026-12-19), whose rows go with the channels.
+        var channelFiles = await db.Set<ChannelAttachmentEntity>().AsNoTracking()
+            .Where(x => x.TenantId == tenant && x.AgentId == id && (x.FileId != null || x.ProviderFileId != null))
+            .Select(x => new { x.TenantId, x.FileId, x.ProviderFileId }).ToListAsync(cancellationToken);
+        foreach (var providerFileId in channelFiles.Select(x => x.ProviderFileId).OfType<string>().Distinct())
+        {
+            try { await provider.DeleteFileAsync(providerFileId, cancellationToken); }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogWarning("A staged channel file was not deleted. ErrorType={ErrorType}", exception.GetType().Name);
+            }
+        }
         await Purge.DeleteAsync(db, db.Agent.Where(x => x.TenantId == tenant && x.Id == id), cancellationToken);
         await Purge.ReleaseAsync(files, groupFiles.Select(x => (x.TenantId, x.FileId))
-            .Concat(knowledgeFiles.Select(x => (x.TenantId, x.FileId))), cancellationToken);
+            .Concat(knowledgeFiles.Select(x => (x.TenantId, x.FileId)))
+            .Concat(channelFiles.Where(x => x.FileId != null).Select(x => (x.TenantId, x.FileId!.Value))), cancellationToken);
     }
 }
 
