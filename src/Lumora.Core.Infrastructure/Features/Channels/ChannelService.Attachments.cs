@@ -157,7 +157,8 @@ public sealed partial class ChannelService
             attachment.Status = ChannelAttachmentStatus.TooLarge;
             return null;
         }
-        var name = ChannelAttachmentRules.NameFor(file.FileName, type);
+        // A photo or sticker has no name: it is called after what it is ("sticker.webp").
+        var name = ChannelAttachmentRules.NameFor(file.FileName ?? file.Kind, type);
         try
         {
             var stored = await files!.StoreAsync(channel.TenantId, channel.OwnerUserId, name, type, bytes, cancellationToken);

@@ -67,6 +67,7 @@ public sealed partial class ChannelServiceTests
         var channel = await fixture.ConnectTelegramAsync();
         fixture.Platform.Downloads["gif"] = Gif;
         fixture.Platform.Downloads["scan"] = Pdf;
+        fixture.Platform.Downloads["still"] = Png;
         var updates = new[]
         {
             TelegramMedia(1, new { voice = new { file_id = "voice", mime_type = "audio/ogg", file_size = 3_000 } }),
@@ -74,18 +75,21 @@ public sealed partial class ChannelServiceTests
             TelegramMedia(3, new { document = new { file_id = "gif", file_name = "funny.gif", file_size = 10 } }),
             TelegramMedia(4, new { sticker = new { file_id = "animated", is_animated = true, is_video = false } }),
             // A PDF sent without its extension is kept with it.
-            TelegramMedia(5, new { document = new { file_id = "scan", file_name = "scan", file_size = 20 } })
+            TelegramMedia(5, new { document = new { file_id = "scan", file_name = "scan", file_size = 20 } }),
+            // A still sticker is kept as an image, named after what it is.
+            TelegramMedia(6, new { sticker = new { file_id = "still", is_animated = false, is_video = false } })
         };
         foreach (var update in updates)
             Assert.True(await fixture.Service.HandleTelegramAsync(channel.Id, channel.WebhookSecret, update, default));
 
         // Voice notes, animated stickers and files over the limit are not downloaded at all.
-        Assert.Equal(["gif", "scan"], fixture.Platform.Requested.Select(file => file.Source));
+        Assert.Equal(["gif", "scan", "still"], fixture.Platform.Requested.Select(file => file.Source));
         var kept = await fixture.Db.Set<ChannelAttachmentEntity>().OrderBy(item => item.CreatedAt).ToListAsync();
         Assert.Equal([ChannelAttachmentStatus.Unsupported, ChannelAttachmentStatus.TooLarge, ChannelAttachmentStatus.Unsupported,
-            ChannelAttachmentStatus.Unsupported, ChannelAttachmentStatus.Ready], kept.Select(item => item.Status));
-        Assert.Equal(("scan.pdf", "application/pdf"), (kept[^1].FileName, kept[^1].ContentType));
-        Assert.Single(fixture.Files.Stored);
+            ChannelAttachmentStatus.Unsupported, ChannelAttachmentStatus.Ready, ChannelAttachmentStatus.Ready], kept.Select(item => item.Status));
+        Assert.Equal(("scan.pdf", "application/pdf"), (kept[4].FileName, kept[4].ContentType));
+        Assert.Equal(("sticker.png", "image/png"), (kept[5].FileName, kept[5].ContentType));
+        Assert.Equal(2, fixture.Files.Stored.Count);
         Assert.All(kept.Take(4), item => Assert.Null(item.FileId));
 
         await fixture.Service.RunNextAsync("test", default);

@@ -522,21 +522,28 @@ public sealed partial class ChannelService(
         if (db.Database.IsRelational()) await db.Entry(conversation).ReloadAsync(cancellationToken);
         else (conversation.LeaseOwner, conversation.LeaseExpiresAt) = (owner, now + Lease);
         var requested = conversation.ReplyRequestedAt;
-        var answered = false;
         try
         {
-            await ReplyAsync(conversation, cancellationToken);
-            answered = true;
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            logger.LogWarning(exception, "Channel reply failed. ConversationId={ConversationId}", conversation.Id);
-            conversation.ReplyAttempts++;
-            if (conversation.ReplyAttempts >= Math.Max(1, Settings.MaxReplyAttempts))
+            var answered = false;
+            try
             {
-                await HandOffAsync(conversation, ChannelHandoffReasons.Retries, cancellationToken);
+                await ReplyAsync(conversation, cancellationToken);
                 answered = true;
             }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                logger.LogWarning(exception, "Channel reply failed. ConversationId={ConversationId}", conversation.Id);
+                conversation.ReplyAttempts++;
+                if (conversation.ReplyAttempts >= Math.Max(1, Settings.MaxReplyAttempts))
+                {
+                    await HandOffAsync(conversation, ChannelHandoffReasons.Retries, cancellationToken);
+                    answered = true;
+                }
+            }
+            // Cleared while the lease is still held (2026-12-19). The save that releases the lease announces the
+            // conversation again; clearing after it let another run take the same request and answer twice. The
+            // announcement stays: it is how a message that arrived during this reply gets its own.
+            if (answered) await ClearRequestAsync(conversation, requested);
         }
         finally
         {
@@ -544,7 +551,6 @@ public sealed partial class ChannelService(
             conversation.LeaseExpiresAt = null;
             await db.SaveChangesAsync(CancellationToken.None);
         }
-        if (answered) await ClearRequestAsync(conversation, requested);
         return true;
     }
 
