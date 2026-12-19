@@ -12,7 +12,9 @@ public enum AgentVoiceChatEventType
     UserTranscript,
     AssistantTranscript,
     ResponseFinished,
-    Error
+    Error,
+    /// <summary>The agent is looking something up; Text is the function's API name (for example knowledge.search).</summary>
+    ToolStarted
 }
 
 public sealed record AgentVoiceChatEvent(
@@ -27,12 +29,23 @@ public sealed record AgentVoiceChatEvent(
 
 public interface IAgentVoiceChatService
 {
+    /// <summary>
+    /// Starts a voice conversation with the agent itself: its instructions, knowledge and functions, spoken by the voice
+    /// model of the model catalog. <paramref name="language"/> is the person's app language (vi, en, ja, ko or zh); null
+    /// lets speech recognition detect it.
+    /// </summary>
     Task<Result<IAgentVoiceChatSession>> StartAsync(
         Guid tenantId,
         Guid userId,
         Guid agentId,
+        string? language,
         CancellationToken cancellationToken);
+
+    /// <summary>Whether the agent can talk: a voice model is enabled and the agent needs no session inputs.</summary>
+    Task<bool> IsAvailableAsync(Guid tenantId, Guid agentId, CancellationToken cancellationToken);
 }
+
+public sealed record AgentVoiceAvailabilityResponse(bool Available);
 
 public interface IAgentVoiceChatSession : IAsyncDisposable
 {

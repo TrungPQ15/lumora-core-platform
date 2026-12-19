@@ -65,6 +65,8 @@ public sealed class AiModelDeploymentCommandService(
             InputUsdPerMillionTokens = command.InputUsdPerMillionTokens,
             CachedInputUsdPerMillionTokens = command.CachedInputUsdPerMillionTokens,
             CacheWriteUsdPerMillionTokens = command.CacheWriteUsdPerMillionTokens,
+            AudioInputUsdPerMillionTokens = command.AudioInputUsdPerMillionTokens,
+            AudioOutputUsdPerMillionTokens = command.AudioOutputUsdPerMillionTokens,
             OutputUsdPerMillionTokens = command.OutputUsdPerMillionTokens,
             CreatedAt = now,
             UpdatedAt = now
@@ -115,6 +117,8 @@ public sealed class AiModelDeploymentCommandService(
         deployment.InputUsdPerMillionTokens = command.InputUsdPerMillionTokens;
         deployment.CachedInputUsdPerMillionTokens = command.CachedInputUsdPerMillionTokens;
         deployment.CacheWriteUsdPerMillionTokens = command.CacheWriteUsdPerMillionTokens;
+        deployment.AudioInputUsdPerMillionTokens = command.AudioInputUsdPerMillionTokens;
+        deployment.AudioOutputUsdPerMillionTokens = command.AudioOutputUsdPerMillionTokens;
         deployment.OutputUsdPerMillionTokens = command.OutputUsdPerMillionTokens;
         deployment.UpdatedAt = DateTime.UtcNow;
 

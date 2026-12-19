@@ -21,5 +21,7 @@ internal static class AiModelDeploymentMapper
         deployment.InputUsdPerMillionTokens,
         deployment.CachedInputUsdPerMillionTokens,
         deployment.OutputUsdPerMillionTokens,
-        deployment.CacheWriteUsdPerMillionTokens);
+        deployment.CacheWriteUsdPerMillionTokens,
+        deployment.AudioInputUsdPerMillionTokens,
+        deployment.AudioOutputUsdPerMillionTokens);
 }

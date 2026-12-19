@@ -302,4 +302,23 @@ public sealed class InputValidationTests
         Assert.False(validator.Validate(Command(cached: 3m)).IsValid); // above the input price
         Assert.False(validator.Validate(Command(input: 0.123456789m)).IsValid); // more than 8 decimals
     }
+
+    [Fact]
+    public void Voice_models_need_text_and_audio_prices_and_may_set_a_reasoning_effort()
+    {
+        var validator = new CreateAiModelDeploymentCommandValidator();
+        CreateAiModelDeploymentCommand Voice(decimal? audioInput = 32m, decimal? audioOutput = 64m, decimal? input = 4m) =>
+            new("Voice", AiModelType.RealtimeAudio, "gpt-realtime-mini", "gpt-realtime-mini",
+                ReasoningEffort: AiReasoningEffort.Low, InputUsdPerMillionTokens: input, OutputUsdPerMillionTokens: 16m,
+                AudioInputUsdPerMillionTokens: audioInput, AudioOutputUsdPerMillionTokens: audioOutput);
+
+        Assert.True(validator.Validate(Voice()).IsValid);
+        Assert.Contains(validator.Validate(Voice(audioInput: null)).Errors,
+            error => error.ErrorCode == "AI_MODEL_AUDIO_PRICE_REQUIRED");
+        Assert.Contains(validator.Validate(Voice(audioOutput: null)).Errors,
+            error => error.ErrorCode == "AI_MODEL_AUDIO_PRICE_REQUIRED");
+        Assert.Contains(validator.Validate(Voice(input: null)).Errors,
+            error => error.ErrorCode == "AI_MODEL_INPUT_PRICE_REQUIRED");
+        Assert.False(validator.Validate(Voice(audioOutput: -1m)).IsValid);
+    }
 }

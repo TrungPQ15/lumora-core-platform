@@ -8,7 +8,9 @@ public sealed class MicrosoftFoundryProviderResourceCleanupService(
     IAgentChatRuntime runtime,
     IFoundryFileSearchClient fileSearchClient) : IAgentProviderResourceCleanupService
 {
+    // A conversation held only by voice has nothing stored at the provider.
     public async Task<bool> DeleteConversationAsync(string providerConversationId, CancellationToken cancellationToken) =>
+        Lumora.Core.Application.Features.Agents.Services.AgentVoiceConversations.IsVoiceOnly(providerConversationId) ||
         (await runtime.DeleteConversationAsync(providerConversationId, cancellationToken)).IsSuccess;
 
     public async Task<bool> DeleteFileAsync(string providerFileId, CancellationToken cancellationToken) =>
